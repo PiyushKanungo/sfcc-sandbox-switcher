@@ -6,6 +6,14 @@
   "license": "MIT",
   "publisher": "PUBLISHER-ID-TBD",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher.git"
+  },
+  "bugs": {
+    "url": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher/issues"
+  },
+  "homepage": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher#readme",
   "engines": {
     "vscode": "^1.75.0"
   },

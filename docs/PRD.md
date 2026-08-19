@@ -139,7 +139,7 @@ call to make.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/OWNER/dw-json-manager/main/schemas/sandboxes.schema.json",
+  "$schema": "https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher/main/schemas/sandboxes.schema.json",
   "sandboxes": [
     {
       "id": "dev",

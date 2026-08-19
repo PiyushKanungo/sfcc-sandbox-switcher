@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/OWNER/dw-json-manager/main/schemas/sandboxes.schema.json",
+  "$id": "https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher/main/schemas/sandboxes.schema.json",
   "title": "SFCC sandbox list",
   "description": "A list of SFCC sandboxes to switch between. Contains no secrets: passwords live in the OS keychain, never in this file.",
   "type": "object",
@@ -56,7 +56,7 @@
   },
   "examples": [
     {
-      "$schema": "https://raw.githubusercontent.com/OWNER/dw-json-manager/main/schemas/sandboxes.schema.json",
+      "$schema": "https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher/main/schemas/sandboxes.schema.json",
       "sandboxes": [
         {
           "id": "dev",
