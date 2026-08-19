@@ -1,0 +1,51 @@
+/**
+ * @dw-json-manager/core — everything the CLI and the VS Code extension share.
+ *
+ * The front ends own presentation and platform APIs; this package owns the rules:
+ * which file is authoritative, how it is rewritten without damage, what a sandbox list
+ * means, and how credentials are addressed.
+ */
+
+export {
+  applyDwJsonPatch,
+  locateDwJson,
+  parseDwJson,
+  patchDwJson,
+  readDwJson,
+  writeDwJson,
+  type DwJson,
+  type DwJsonFile,
+  type DwJsonPatch,
+  type LocateResult,
+} from './dwjson';
+
+export { businessManagerUrl, normalizeHostname, shortenHostname } from './hostname';
+
+export {
+  CONFIG_DIR_ENV_VAR,
+  loadSandboxListFile,
+  loadSandboxes,
+  projectSandboxListPath,
+  resolveActive,
+  sandboxLabel,
+  userConfigDir,
+  userSandboxListPath,
+  type LoadSandboxesOptions,
+  type Sandbox,
+  type SandboxList,
+  type SandboxListProblem,
+} from './sandboxes';
+
+export {
+  CREDENTIAL_SERVICE,
+  MemoryCredentialStore,
+  credentialAccount,
+  type CredentialAccount,
+  type CredentialStore,
+} from './credentials/types';
+
+export {
+  FileCredentialStore,
+  INSECURE_STORE_WARNING,
+  type FileCredentialStoreOptions,
+} from './credentials/file-store';

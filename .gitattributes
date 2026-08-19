@@ -1,0 +1,14 @@
+# This project's core promise is byte-level preservation of line endings, so the repository
+# is explicit about them rather than leaving it to each contributor's core.autocrlf setting.
+#
+# Source is normalised to LF in the repository. Tests never read line endings from committed
+# fixtures — they construct CRLF and LF cases in code — so checkout normalisation cannot
+# silently weaken the R8 formatting matrix.
+
+* text=auto eol=lf
+
+# Binary assets, should any be added (icon, demo recording).
+*.png binary
+*.jpg binary
+*.gif binary
+*.vsix binary

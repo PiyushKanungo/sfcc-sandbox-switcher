@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Node 16.20 is the team baseline; 18 and 20 prove forward compatibility.
+        node: ['16.20.2', '18', '20']
+        os: [ubuntu-latest]
+        include:
+          # The dw.json writer is the most platform-sensitive code we own (CRLF,
+          # BOM, file modes), so exercise the baseline on Windows and macOS too.
+          - node: '16.20.2'
+            os: windows-latest
+          - node: '16.20.2'
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test

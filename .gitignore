@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+*.vsix
+
+# Local SFCC connection files must never be committed
+dw.json
+sandboxes.local.json
+.dw-json-manager/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json

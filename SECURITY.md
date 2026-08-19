@@ -1,0 +1,129 @@
+# Security
+
+This tool exists partly to *improve* credential hygiene for SFCC developers, so it owes you a
+precise account of what it does with secrets — including the parts that are imperfect.
+
+## Everything stays on your machine
+
+The product makes **no network calls of any kind**: no telemetry, no crash reporting, no
+update pings, no license checks. Nothing you configure is transmitted anywhere.
+
+This is enforced structurally rather than promised:
+
+- `@dw-json-manager/core` imports only `fs`, `path` and `os` from Node, plus a single runtime
+  dependency (`jsonc-parser`, from Microsoft, which has no dependencies of its own).
+- There is no HTTP client, socket, or DNS call anywhere in the source.
+- CI runs `npm audit` and the dependency tree is small enough to read in full.
+
+The one network action the tool ever takes is opening Business Manager **in your browser**,
+at your explicit request, using a URL built from the hostname you configured.
+
+## Where secrets live
+
+| Data | Location | Protection |
+|---|---|---|
+| Business Manager password | OS keychain, keyed `username@hostname` | Platform keychain (see below) |
+| Business Manager password | `dw.json` | Plaintext — **required by the platform**, see below |
+| Hostnames, usernames, code versions | `sandboxes.json` | None; these are not secrets |
+
+Keychain backends: VS Code `SecretStorage` in the extension; `security` on macOS, DPAPI on
+Windows, `secret-tool` (libsecret) on Linux for the CLI.
+
+### The unavoidable plaintext: `dw.json`
+
+**`dw.json` contains your password in plaintext, and this tool cannot change that.** Prophet,
+the metadata explorer, and every other SFCC tool read the password from that file — it is the
+platform's interface, not our choice.
+
+What this tool changes is everything *around* it. The password no longer lives in an
+unmanaged notes file that gets pasted into chat during onboarding; it lives in your OS
+keychain, and `dw.json` becomes a generated artifact rather than a document you maintain by
+hand.
+
+**You must keep `dw.json` out of version control.** This is the single most important thing
+you can do, and it is outside the tool's control. Add it to `.gitignore`:
+
+```
+dw.json
+```
+
+> A planned guardrail for the extension milestone: warn when the active `dw.json` is tracked
+> by git, since that is the realistic way a password becomes public.
+
+### The plaintext fallback store
+
+For machines with no working keychain (a headless CI box, a container without libsecret),
+there is a fallback file at `~/.dw-json-manager/credentials.json`. It is:
+
+- **Opt-in only.** Constructing it without explicitly passing `allowInsecureFileStore: true`
+  throws. It is never selected automatically.
+- **Created with mode `0600`** on macOS and Linux, re-applied on every write so a
+  pre-existing loose-permission file is tightened rather than trusted.
+- **Accompanied by a warning** the front end is required to display.
+
+**Known limitation on Windows.** `chmod` is a no-op there, so the file inherits user-profile
+ACLs: readable by your account, SYSTEM, and local Administrators. That is weaker than `0600`,
+and it is why DPAPI — which encrypts per user and per machine rather than relying on ACLs —
+is the intended Windows backend. Do not use the fallback store on a shared Windows machine.
+
+## Secrets never reach messages or logs
+
+An error message that helpfully quotes its input is the natural thing to write, and it is a
+real leak: the quick pick accepts free text (R4), so a developer who pastes the wrong
+clipboard entry can put a password into the hostname field. If that value were echoed, the
+secret would be rendered into a VS Code notification and from there into the editor's logs.
+
+So error paths **never quote the value they rejected**. Where an entry must be identified,
+it is identified by file, array index, or an `id` that has already passed a restrictive
+character pattern. `packages/core/test/security.test.ts` enforces this with a canary value
+run through every failing path, checking the returned value, the error message *and* the
+stack.
+
+Related invariants, also tested:
+
+- Loading a sandbox list **drops unknown keys** rather than carrying them into memory, so a
+  password mistakenly pasted into `sandboxes.json` never propagates through the program.
+- A switch writes the password to `dw.json` and to no other file in the project.
+- Switching accounts replaces the previous secret rather than leaving a second copy behind.
+
+## Writing `dw.json`
+
+The writer patches the file in place rather than using the customary
+write-to-temp-then-rename. A rename would replace the file with a fresh one carrying default
+permissions, silently widening access to a file that contains a password on a machine where
+the developer had deliberately tightened it. Writing in place preserves the existing mode and
+ownership.
+
+Only the connection fields are ever modified; every other key, and the file's formatting, is
+preserved byte-for-byte. See PRD §7 and the A1/A2/R8 tests.
+
+## Keeping the repository clean
+
+The commit history is part of the published artifact, so a real hostname committed once is
+public forever. `packages/core/test/publish-hygiene.test.ts` fails the build if the working
+tree contains a non-placeholder sandbox hostname, a committed `dw.json`, or a populated
+sandbox list. Test fixtures use `abcd-001` style realms and `example.com` exclusively.
+
+## Restricted and managed machines
+
+The extension takes **no privileged action**: no admin rights, no native module, no child
+process, no elevation. Credentials go to VS Code's `SecretStorage`, which runs in-process
+(Electron `safeStorage`, backed by DPAPI on Windows and the login keychain on macOS). It
+therefore keeps working under EDR, AppLocker and PowerShell Constrained Language Mode, where
+tools that shell out to a keychain helper do not.
+
+The CLI necessarily shells out for keychain access, so on a machine where that is blocked it
+will tell you which backend failed and offer the opt-in fallback rather than failing opaquely.
+
+If your `%USERPROFILE%` is redirected to a network share, set `DW_JSON_MANAGER_HOME` to a
+local directory. Missing or unreadable configuration is always treated as an empty list, so
+an offline share degrades function rather than breaking startup.
+
+## Reporting a vulnerability
+
+Please report security issues privately through GitHub's **Report a vulnerability** flow on
+this repository rather than opening a public issue. Include the version and platform, and a
+reproduction if you have one.
+
+**Never include a real hostname, username or password in a report** — a placeholder is always
+sufficient to describe the problem.

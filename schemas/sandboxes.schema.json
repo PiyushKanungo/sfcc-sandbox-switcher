@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/OWNER/dw-json-manager/main/schemas/sandboxes.schema.json",
+  "title": "SFCC sandbox list",
+  "description": "A list of SFCC sandboxes to switch between. Contains no secrets: passwords live in the OS keychain, never in this file.",
+  "type": "object",
+  "required": ["sandboxes"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "sandboxes": {
+      "type": "array",
+      "description": "Configured sandboxes. Ships empty; entries are added by the developer or committed by the team.",
+      "items": { "$ref": "#/definitions/sandbox" }
+    }
+  },
+  "definitions": {
+    "sandbox": {
+      "type": "object",
+      "required": ["id", "hostname"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable identifier, unique within a list. Project entries override user entries with the same id.",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable name shown in the quick pick. Defaults to the id."
+        },
+        "hostname": {
+          "type": "string",
+          "description": "Instance hostname, or a bare on-demand id such as \"abcd-001\" which expands to <id>.dx.commercecloud.salesforce.com.",
+          "minLength": 1
+        },
+        "codeVersion": {
+          "type": "string",
+          "description": "Code version to activate on switch. Written to the \"code-version\" key of dw.json.",
+          "minLength": 1
+        },
+        "username": {
+          "type": "string",
+          "description": "Business Manager username. The matching password is stored in the OS keychain under username@hostname."
+        },
+        "protected": {
+          "type": "boolean",
+          "description": "Require an explicit confirmation before switching to this sandbox. Use for shared integration and QA instances.",
+          "default": false
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "$schema": "https://raw.githubusercontent.com/OWNER/dw-json-manager/main/schemas/sandboxes.schema.json",
+      "sandboxes": [
+        {
+          "id": "dev",
+          "label": "My dev sandbox",
+          "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+          "codeVersion": "version1",
+          "username": "first.last@example.com",
+          "protected": false
+        },
+        {
+          "id": "integration",
+          "label": "Shared integration",
+          "hostname": "abcd-002.dx.commercecloud.salesforce.com",
+          "codeVersion": "version1",
+          "username": "first.last@example.com",
+          "protected": true
+        }
+      ]
+    }
+  ]
+}

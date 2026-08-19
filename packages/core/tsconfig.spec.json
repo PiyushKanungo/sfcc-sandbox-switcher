@@ -1,0 +1,13 @@
+{
+  // Tests are typechecked but never emitted, and are kept out of the composite
+  // build so `dist/` contains only shipped code.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "composite": false,
+    "types": ["node", "jest"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

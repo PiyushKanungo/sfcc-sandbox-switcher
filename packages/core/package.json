@@ -1,0 +1,21 @@
+{
+  "name": "@dw-json-manager/core",
+  "version": "0.1.0",
+  "description": "Core dw.json handling, sandbox list resolution and credential abstraction for SFCC Sandbox Switcher.",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "engines": {
+    "node": ">=16.20.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.2.1"
+  }
+}
