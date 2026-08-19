@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+Fixes the extension failing to start. 0.1.0 was packaged against a dependency's UMD build
+whose internal `require()` calls could not be bundled, so loading it threw and the extension
+hung on "Activating…" forever. Nothing in 0.1.0 worked; upgrade to this version.
+
+Bundling now uses the ESM entry point, and a smoke test loads the built bundle and activates
+it — the source-level tests all passed while the shipped artifact was broken, so the test
+suite now covers the file that actually ships.
+
 ## 0.1.0
 
 First release.

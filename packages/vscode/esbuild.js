@@ -44,6 +44,14 @@ const options = {
   target: 'node16',
   // Provided by the VS Code runtime; must never be bundled.
   external: ['vscode'],
+  // Prefer each dependency's ESM entry point.
+  //
+  // This is load-bearing, not a preference. `jsonc-parser`'s `main` is a UMD build whose
+  // internal `require('./impl/format')` calls cannot be followed statically, so bundling it
+  // silently produces a file that throws MODULE_NOT_FOUND on first load — which VS Code
+  // surfaces as an extension stuck forever on "Activating...". The ESM entry uses static
+  // imports and bundles correctly. Shipped 0.1.0 with this wrong; see the bundle smoke test.
+  mainFields: ['module', 'main'],
   sourcemap: !production,
   minify: production,
   logLevel: 'info',
