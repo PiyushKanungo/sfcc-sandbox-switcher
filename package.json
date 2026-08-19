@@ -11,8 +11,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p packages/core/tsconfig.spec.json",
+    "build": "tsc -b && npm run build --workspace sfcc-sandbox-switcher",
+    "typecheck": "tsc -b && tsc -p packages/core/tsconfig.spec.json && tsc -p packages/vscode/tsconfig.json",
     "clean": "tsc -b --clean",
     "test": "jest",
     "test:watch": "jest --watch"

@@ -15,5 +15,24 @@ module.exports = {
         ],
       },
     },
+    {
+      displayName: 'vscode',
+      preset: 'ts-jest',
+      testEnvironment: 'node',
+      rootDir: 'packages/vscode',
+      roots: ['<rootDir>/test'],
+      testMatch: ['<rootDir>/test/**/*.test.ts'],
+      // The extension imports `vscode`, which only exists inside the editor. Tests supply a
+      // stand-in so the real activation path can run in a plain Node process.
+      moduleNameMapper: {
+        '^vscode$': '<rootDir>/test/vscode-mock.ts',
+      },
+      transform: {
+        '^.+\\.ts$': [
+          'ts-jest',
+          { tsconfig: '<rootDir>/tsconfig.spec.json' },
+        ],
+      },
+    },
   ],
 };

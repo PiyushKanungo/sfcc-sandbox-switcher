@@ -30,3 +30,6 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm test
+      # Bundling is part of correctness here: the shipped extension must resolve nothing at
+      # runtime beyond the vscode API and Node's own fs/os/path.
+      - run: npm run build

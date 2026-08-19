@@ -21,6 +21,10 @@ export {
 
 export { businessManagerUrl, normalizeHostname, shortenHostname } from './hostname';
 
+export { checkDwJsonExposure, type DwJsonExposure } from './git-exposure';
+
+export { addSandbox, removeSandbox, type SandboxInput } from './sandbox-file';
+
 export {
   CONFIG_DIR_ENV_VAR,
   loadSandboxListFile,

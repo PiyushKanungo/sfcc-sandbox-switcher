@@ -1,0 +1,234 @@
+/**
+ * Switching the active sandbox (R2–R4, R7, R12).
+ *
+ * The flow is deliberately ordered so that nothing is written until every question has been
+ * answered: confirm a protected target, resolve the username, fetch or prompt for the
+ * password, and only then touch `dw.json`. A half-applied switch would leave the developer
+ * pointed somewhere they did not choose, which is the exact failure this product prevents.
+ */
+
+import {
+  type Sandbox,
+  applyDwJsonPatch,
+  credentialAccount,
+  normalizeHostname,
+  shortenHostname,
+} from '@dw-json-manager/core';
+import * as vscode from 'vscode';
+import type { SecretStorageCredentialStore } from './secret-storage';
+import type { Session } from './session';
+
+/** A target to switch to: either a configured sandbox or free text the user typed (R4). */
+export type SwitchTarget =
+  | { kind: 'sandbox'; sandbox: Sandbox }
+  | { kind: 'ad-hoc'; hostname: string };
+
+interface QuickPickSandboxItem extends vscode.QuickPickItem {
+  target?: SwitchTarget;
+  action?: 'add';
+}
+
+/**
+ * Show the sandbox picker (R2, R4).
+ *
+ * Free text is offered as a target the moment it could be one, so pasting a hostname or
+ * typing a bare `abcd-002` is a first-class way to switch, not a fallback.
+ */
+export async function pickTarget(
+  session: Session & { kind: 'ready' },
+): Promise<SwitchTarget | 'add' | undefined> {
+  const picker = vscode.window.createQuickPick<QuickPickSandboxItem>();
+  picker.title = 'Switch SFCC sandbox';
+  picker.placeholder = 'Choose a sandbox, or type a hostname or sandbox id';
+  picker.matchOnDescription = true;
+  picker.matchOnDetail = true;
+
+  const configured = (): QuickPickSandboxItem[] =>
+    session.sandboxes.map((sandbox) => {
+      const isActive = sandbox.hostname === session.hostname;
+      const badges = [
+        sandbox.protected ? '$(shield) protected' : undefined,
+        sandbox.source === 'user' ? 'personal' : undefined,
+      ].filter((badge): badge is string => badge !== undefined);
+
+      return {
+        label: `${isActive ? '$(check) ' : ''}${sandbox.label ?? sandbox.id}`,
+        description: shortenHostname(sandbox.hostname),
+        detail: [sandbox.hostname, sandbox.codeVersion, ...badges]
+          .filter((part) => part !== undefined && part !== '')
+          .join(' · '),
+        target: { kind: 'sandbox', sandbox },
+      };
+    });
+
+  const addItem: QuickPickSandboxItem = {
+    label: '$(add) Add a sandbox…',
+    detail: 'Save a new sandbox to your list',
+    action: 'add',
+  };
+
+  /** Rebuild the item list, offering whatever the user has typed as an ad-hoc target. */
+  const refresh = (value: string): void => {
+    const items = configured();
+    const typed = value.trim();
+
+    if (typed !== '') {
+      let hostname: string | undefined;
+      try {
+        hostname = normalizeHostname(typed);
+      } catch {
+        hostname = undefined;
+      }
+
+      // Only offer it when it is not already an entry, so the list stays free of duplicates.
+      if (hostname !== undefined && !session.sandboxes.some((s) => s.hostname === hostname)) {
+        items.unshift({
+          label: `$(arrow-right) Switch to ${shortenHostname(hostname)}`,
+          detail: `${hostname} · not saved to your list`,
+          alwaysShow: true,
+          target: { kind: 'ad-hoc', hostname },
+        });
+      }
+    }
+
+    items.push(addItem);
+    picker.items = items;
+  };
+
+  refresh('');
+  picker.onDidChangeValue(refresh);
+
+  try {
+    return await new Promise<SwitchTarget | 'add' | undefined>((resolve) => {
+      picker.onDidAccept(() => {
+        const selected = picker.selectedItems[0];
+        resolve(selected?.action === 'add' ? 'add' : selected?.target);
+        picker.hide();
+      });
+      picker.onDidHide(() => resolve(undefined));
+      picker.show();
+    });
+  } finally {
+    picker.dispose();
+  }
+}
+
+/**
+ * Confirm a switch to a protected instance (R12, A9).
+ *
+ * Modal on purpose. A toast can be missed, and the entire value of the flag is that it
+ * cannot be walked past without noticing.
+ */
+async function confirmProtected(sandbox: Sandbox): Promise<boolean> {
+  const enabled = vscode.workspace
+    .getConfiguration('sfccSandboxSwitcher')
+    .get<boolean>('confirmProtectedSwitch');
+  if (enabled === false) {
+    return true;
+  }
+
+  const choice = await vscode.window.showWarningMessage(
+    `Switch to the protected sandbox "${sandbox.label ?? sandbox.id}"?`,
+    {
+      modal: true,
+      detail:
+        `Uploads will go to ${sandbox.hostname}.\n\n` +
+        'This instance is marked as protected, usually because it is shared with other ' +
+        'people. Code you save will be uploaded there.',
+    },
+    'Switch',
+  );
+
+  return choice === 'Switch';
+}
+
+/** Resolve the username for a target, falling back to the current file, then asking (R7). */
+async function resolveUsername(
+  target: SwitchTarget,
+  session: Session & { kind: 'ready' },
+): Promise<string | undefined> {
+  if (target.kind === 'sandbox' && target.sandbox.username !== undefined) {
+    return target.sandbox.username;
+  }
+
+  const current = session.dwJson.username;
+  if (typeof current === 'string' && current !== '') {
+    return current;
+  }
+
+  return vscode.window.showInputBox({
+    title: 'Business Manager username',
+    prompt: 'Used to look up the stored password for this instance.',
+    placeHolder: 'first.last@example.com',
+    ignoreFocusOut: true,
+  });
+}
+
+/** Fetch the stored password, prompting once and saving it if there is none (R7). */
+async function resolvePassword(
+  account: string,
+  hostname: string,
+  secrets: SecretStorageCredentialStore,
+): Promise<string | undefined> {
+  const stored = await secrets.get(account);
+  if (stored !== undefined) {
+    return stored;
+  }
+
+  const entered = await vscode.window.showInputBox({
+    title: `Business Manager password for ${shortenHostname(hostname)}`,
+    prompt: 'Stored in your operating system keychain, not in any file.',
+    password: true,
+    ignoreFocusOut: true,
+  });
+
+  if (entered === undefined || entered === '') {
+    return undefined;
+  }
+
+  await secrets.set(account, entered);
+  return entered;
+}
+
+/**
+ * Perform a switch.
+ *
+ * @returns a short description of the new target on success, or undefined when the user
+ *   backed out at any prompt.
+ */
+export async function switchTo(
+  target: SwitchTarget,
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+): Promise<string | undefined> {
+  if (target.kind === 'sandbox' && target.sandbox.protected) {
+    if (!(await confirmProtected(target.sandbox))) {
+      return undefined;
+    }
+  }
+
+  const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
+  const codeVersion =
+    target.kind === 'sandbox' ? target.sandbox.codeVersion : session.codeVersion;
+
+  const username = await resolveUsername(target, session);
+  if (username === undefined || username === '') {
+    return undefined;
+  }
+
+  const account = credentialAccount(username, hostname);
+  const password = await resolvePassword(account, hostname, secrets);
+  if (password === undefined) {
+    return undefined;
+  }
+
+  // Everything is resolved; now the single write.
+  applyDwJsonPatch(session.file, {
+    hostname,
+    username,
+    password,
+    ...(codeVersion === undefined ? {} : { codeVersion }),
+  });
+
+  return shortenHostname(hostname);
+}

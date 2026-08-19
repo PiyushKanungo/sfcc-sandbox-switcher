@@ -1,0 +1,100 @@
+{
+  "name": "sfcc-sandbox-switcher",
+  "displayName": "SFCC Sandbox Switcher",
+  "description": "See which SFCC sandbox you are pointed at, and switch instances without editing dw.json by hand.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "publisher": "PUBLISHER-ID-TBD",
+  "private": true,
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sfcc",
+    "salesforce commerce cloud",
+    "demandware",
+    "dw.json",
+    "sandbox"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/dw.json",
+    "workspaceContains:**/dw.js"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "sfccSandboxSwitcher.switch",
+        "title": "Switch Sandbox",
+        "category": "SFCC Sandbox"
+      },
+      {
+        "command": "sfccSandboxSwitcher.addSandbox",
+        "title": "Add Sandbox",
+        "category": "SFCC Sandbox"
+      },
+      {
+        "command": "sfccSandboxSwitcher.removeSandbox",
+        "title": "Remove Sandbox",
+        "category": "SFCC Sandbox"
+      },
+      {
+        "command": "sfccSandboxSwitcher.openBusinessManager",
+        "title": "Open Business Manager",
+        "category": "SFCC Sandbox"
+      },
+      {
+        "command": "sfccSandboxSwitcher.clearCredential",
+        "title": "Clear Stored Password for Active Sandbox",
+        "category": "SFCC Sandbox"
+      }
+    ],
+    "configuration": {
+      "title": "SFCC Sandbox Switcher",
+      "properties": {
+        "sfccSandboxSwitcher.statusBar.alignment": {
+          "type": "string",
+          "enum": ["left", "right"],
+          "default": "right",
+          "description": "Which side of the status bar the active sandbox indicator appears on."
+        },
+        "sfccSandboxSwitcher.statusBar.priority": {
+          "type": "number",
+          "default": 100,
+          "description": "Ordering priority for the status bar indicator. Higher values sit further left within its side."
+        },
+        "sfccSandboxSwitcher.warnWhenDwJsonIsCommittable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn when dw.json is inside a git repository without a .gitignore rule covering it. dw.json holds your password in plaintext, so committing it exposes the credential."
+        },
+        "sfccSandboxSwitcher.confirmProtectedSwitch": {
+          "type": "boolean",
+          "default": true,
+          "description": "Require confirmation before switching to a sandbox marked as protected."
+        }
+      }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": "sandboxes.json",
+        "url": "./schemas/sandboxes.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "package": "npm run build -- --production && npx --yes @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.75.0",
+    "esbuild": "^0.25.0"
+  },
+  "dependencies": {
+    "@dw-json-manager/core": "0.1.0"
+  }
+}

@@ -15,8 +15,13 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 
 const SKIP_DIRECTORIES = new Set(['node_modules', '.git', 'dist', 'coverage', '.vscode']);
 
-/** Realms allowed to appear in source, docs and fixtures. */
-const PLACEHOLDER_REALMS = new Set(['abcd', 'efgh']);
+/**
+ * Realms allowed to appear in source, docs and fixtures.
+ *
+ * Keep this list short and obviously fake. Adding a realm here is a deliberate act: if a real
+ * one ever needs adding to make a test pass, the test is wrong, not this list.
+ */
+const PLACEHOLDER_REALMS = new Set(['abcd', 'efgh', 'wxyz']);
 
 /** Any on-demand hostname, capturing the realm. */
 const ON_DEMAND_HOSTNAME = /\b([a-z0-9]+)-([0-9]+)\.dx\.commercecloud\.salesforce\.com\b/gi;

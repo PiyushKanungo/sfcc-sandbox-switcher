@@ -1,0 +1,309 @@
+/**
+ * Minimal stand-in for the `vscode` module.
+ *
+ * Enough of the API to activate the extension and drive its commands in a plain Node test,
+ * so the interesting logic — session resolution, status bar rendering, the switch flow — is
+ * exercised against a real `dw.json` on disk without launching an editor.
+ *
+ * Only what the extension actually uses is implemented. Anything else should fail loudly
+ * rather than silently returning undefined.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export enum StatusBarAlignment {
+  Left = 1,
+  Right = 2,
+}
+
+export class ThemeColor {
+  constructor(public readonly id: string) {}
+}
+
+export class MarkdownString {
+  supportThemeIcons = false;
+  constructor(public value = '') {}
+}
+
+export class Uri {
+  private constructor(
+    public readonly scheme: string,
+    public readonly fsPath: string,
+    public readonly external: string,
+  ) {}
+
+  static file(fsPath: string): Uri {
+    return new Uri('file', fsPath, `file://${fsPath}`);
+  }
+
+  static parse(value: string): Uri {
+    return new Uri(value.split(':')[0] ?? '', value, value);
+  }
+
+  toString(): string {
+    return this.external;
+  }
+}
+
+export interface StatusBarItem {
+  text: string;
+  tooltip: MarkdownString | string | undefined;
+  backgroundColor: ThemeColor | undefined;
+  command: string | undefined;
+  visible: boolean;
+  show(): void;
+  hide(): void;
+  dispose(): void;
+}
+
+/** The single status bar item the extension creates, exposed for assertions. */
+export let lastStatusBarItem: StatusBarItem | undefined;
+
+/** Queued answers for the next prompts, so a test can drive an interactive flow. */
+export const responses = {
+  inputBox: [] as Array<string | undefined>,
+  quickPick: [] as Array<unknown>,
+  warningMessage: [] as Array<string | undefined>,
+  quickPickAccept: [] as Array<unknown>,
+  /** Text "typed" into the next quick pick before a selection is made, for free-text flows. */
+  quickPickTyped: [] as Array<string>,
+};
+
+/** Everything shown to the user, so tests can assert on it — including that secrets are absent. */
+export const shown = {
+  information: [] as string[],
+  warnings: [] as string[],
+  errors: [] as string[],
+  statusMessages: [] as string[],
+  openedExternal: [] as string[],
+};
+
+export function resetMock(): void {
+  lastStatusBarItem = undefined;
+  responses.inputBox.length = 0;
+  responses.quickPick.length = 0;
+  responses.warningMessage.length = 0;
+  responses.quickPickAccept.length = 0;
+  shown.information.length = 0;
+  shown.warnings.length = 0;
+  shown.errors.length = 0;
+  shown.statusMessages.length = 0;
+  shown.openedExternal.length = 0;
+  state.workspaceFolders = undefined;
+  state.configuration = {};
+}
+
+/** Test-controlled workspace state. */
+export const state: {
+  workspaceFolders: Array<{ uri: Uri; name: string; index: number }> | undefined;
+  configuration: Record<string, unknown>;
+} = {
+  workspaceFolders: undefined,
+  configuration: {},
+};
+
+/** Set the (single) workspace folder the extension should see. */
+export function setWorkspaceFolder(fsPath: string): void {
+  state.workspaceFolders = [{ uri: Uri.file(fsPath), name: 'test', index: 0 }];
+}
+
+const noopDisposable = { dispose: (): void => undefined };
+
+export const window = {
+  activeTextEditor: undefined as unknown,
+
+  createStatusBarItem(_alignment?: StatusBarAlignment, _priority?: number): StatusBarItem {
+    const item: StatusBarItem = {
+      text: '',
+      tooltip: undefined,
+      backgroundColor: undefined,
+      command: undefined,
+      visible: false,
+      show() {
+        this.visible = true;
+      },
+      hide() {
+        this.visible = false;
+      },
+      dispose() {
+        this.visible = false;
+      },
+    };
+    lastStatusBarItem = item;
+    return item;
+  },
+
+  createQuickPick<T>(): any {
+    const handlers: { accept?: () => void; hide?: () => void; change?: (value: string) => void } = {};
+    return {
+      title: '',
+      placeholder: '',
+      matchOnDescription: false,
+      matchOnDetail: false,
+      items: [] as T[],
+      selectedItems: [] as T[],
+      value: '',
+      onDidAccept(handler: () => void) {
+        handlers.accept = handler;
+      },
+      onDidHide(handler: () => void) {
+        handlers.hide = handler;
+      },
+      onDidChangeValue(handler: (value: string) => void) {
+        handlers.change = handler;
+      },
+      show() {
+        // Replay any typing first, so the extension rebuilds its item list exactly as it
+        // would for a real user before they pick something.
+        const typed = responses.quickPickTyped.shift();
+        if (typed !== undefined) {
+          this.value = typed;
+          handlers.change?.(typed);
+        }
+
+        // Then resolve with whatever the test queued, mimicking a user choosing.
+        const queued = responses.quickPickAccept.shift();
+        if (queued === undefined) {
+          handlers.hide?.();
+          return;
+        }
+        const chooser = queued as (items: T[]) => T | undefined;
+        const chosen = typeof queued === 'function' ? chooser(this.items) : (queued as T);
+        this.selectedItems = chosen === undefined ? [] : [chosen];
+        handlers.accept?.();
+      },
+      hide() {
+        handlers.hide?.();
+      },
+      dispose() {
+        /* nothing to release */
+      },
+    };
+  },
+
+  async showInputBox(options?: { validateInput?: (value: string) => string | undefined }): Promise<string | undefined> {
+    const value = responses.inputBox.shift();
+    if (value !== undefined && options?.validateInput !== undefined) {
+      const problem = options.validateInput(value);
+      if (problem !== undefined) {
+        throw new Error(`Test supplied an input the extension rejected: ${problem}`);
+      }
+    }
+    return value;
+  },
+
+  async showQuickPick(items: unknown): Promise<unknown> {
+    const queued = responses.quickPick.shift();
+    return typeof queued === 'function'
+      ? (queued as (items: unknown) => unknown)(items)
+      : queued;
+  },
+
+  async showWarningMessage(message: string, ..._rest: unknown[]): Promise<string | undefined> {
+    shown.warnings.push(message);
+    return responses.warningMessage.shift();
+  },
+
+  async showErrorMessage(message: string): Promise<undefined> {
+    shown.errors.push(message);
+    return undefined;
+  },
+
+  async showInformationMessage(message: string): Promise<undefined> {
+    shown.information.push(message);
+    return undefined;
+  },
+
+  setStatusBarMessage(message: string, _timeout?: number): { dispose(): void } {
+    shown.statusMessages.push(message);
+    return noopDisposable;
+  },
+
+  async showTextDocument(): Promise<undefined> {
+    return undefined;
+  },
+
+  onDidChangeActiveTextEditor(): { dispose(): void } {
+    return noopDisposable;
+  },
+};
+
+export const workspace = {
+  get workspaceFolders() {
+    return state.workspaceFolders;
+  },
+
+  getWorkspaceFolder(_uri: Uri) {
+    return state.workspaceFolders?.[0];
+  },
+
+  getConfiguration(section: string) {
+    return {
+      get<T>(key: string): T | undefined {
+        return state.configuration[`${section}.${key}`] as T | undefined;
+      },
+    };
+  },
+
+  createFileSystemWatcher(_glob: string) {
+    return {
+      onDidChange: () => noopDisposable,
+      onDidCreate: () => noopDisposable,
+      onDidDelete: () => noopDisposable,
+      dispose: () => undefined,
+    };
+  },
+
+  onDidChangeWorkspaceFolders(): { dispose(): void } {
+    return noopDisposable;
+  },
+
+  onDidChangeConfiguration(): { dispose(): void } {
+    return noopDisposable;
+  },
+
+  fs: {
+    async readFile(uri: Uri): Promise<Uint8Array> {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      return require('fs').readFileSync(uri.fsPath);
+    },
+    async writeFile(uri: Uri, contents: Uint8Array): Promise<void> {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      require('fs').writeFileSync(uri.fsPath, contents);
+    },
+  },
+};
+
+/** Commands registered during activation, so tests can invoke them. */
+export const registeredCommands = new Map<string, (...args: unknown[]) => unknown>();
+
+export const commands = {
+  registerCommand(id: string, handler: (...args: unknown[]) => unknown): { dispose(): void } {
+    registeredCommands.set(id, handler);
+    return noopDisposable;
+  },
+};
+
+export const env = {
+  async openExternal(uri: Uri): Promise<boolean> {
+    shown.openedExternal.push(uri.toString());
+    return true;
+  },
+};
+
+/** A stand-in `SecretStorage` backed by a Map, mirroring the real API's shape. */
+export class TestSecretStorage {
+  readonly secrets = new Map<string, string>();
+
+  async get(key: string): Promise<string | undefined> {
+    return this.secrets.get(key);
+  }
+
+  async store(key: string, value: string): Promise<void> {
+    this.secrets.set(key, value);
+  }
+
+  async delete(key: string): Promise<void> {
+    this.secrets.delete(key);
+  }
+}

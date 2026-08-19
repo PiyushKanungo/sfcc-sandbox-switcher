@@ -1,0 +1,20 @@
+# The published extension is the bundle plus its manifest, README, licence and schema.
+# Everything below is build input, not shipped output.
+
+src/**
+test/**
+out/**
+node_modules/**
+tsconfig*.json
+esbuild.js
+.vscodeignore
+.gitignore
+
+# Source maps are useful locally but double the package size.
+dist/**/*.map
+
+# Never ship a connection file or a populated sandbox list, whatever happens locally.
+**/dw.json
+**/dw.js
+**/sandboxes.json
+!schemas/sandboxes.schema.json

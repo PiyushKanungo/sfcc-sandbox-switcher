@@ -1,0 +1,397 @@
+/**
+ * Extension behaviour, driven against a real `dw.json` on disk with a mocked editor API.
+ *
+ * These cover the acceptance criteria that do not need a running editor: A7 (hide when there
+ * is no connection file), A8 (reflect an external edit), A9 (confirm a protected switch),
+ * plus R1's rendering and R13's no-echo guarantee at the UI layer.
+ *
+ * A3 — that Prophet picks up the change on next save — is genuinely untestable here and is
+ * reserved for the field test.
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { activate } from '../src/extension';
+import {
+  TestSecretStorage,
+  registeredCommands,
+  resetMock,
+  responses,
+  setWorkspaceFolder,
+  shown,
+  lastStatusBarItem,
+} from './vscode-mock';
+import * as mock from './vscode-mock';
+
+const DW_JSON = [
+  '{',
+  '  "hostname": "abcd-001.dx.commercecloud.salesforce.com",',
+  '  "username": "first.last@example.com",',
+  '  "password": "placeholder",',
+  '  "code-version": "version1",',
+  '  "cartridge": ["app_storefront", "int_vendor"],',
+  '  "sitecode": "RefArch"',
+  '}',
+  '',
+].join('\n');
+
+const temporaryDirectories: string[] = [];
+
+function makeWorkspace(options: { dwJson?: string; sandboxes?: unknown; dwJs?: boolean } = {}): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-ext-'));
+  temporaryDirectories.push(dir);
+
+  if (options.dwJs === true) {
+    fs.writeFileSync(path.join(dir, 'dw.js'), 'module.exports = {};\n');
+  } else if (options.dwJson !== undefined) {
+    fs.writeFileSync(path.join(dir, 'dw.json'), options.dwJson);
+  }
+
+  if (options.sandboxes !== undefined) {
+    fs.writeFileSync(
+      path.join(dir, 'sandboxes.json'),
+      JSON.stringify({ sandboxes: options.sandboxes }, null, 2),
+    );
+  }
+
+  setWorkspaceFolder(dir);
+  return dir;
+}
+
+/** Activate the extension against the current mocked workspace. */
+function activateExtension(): { secrets: TestSecretStorage; subscriptions: unknown[] } {
+  const secrets = new TestSecretStorage();
+  const subscriptions: unknown[] = [];
+  activate({ secrets, subscriptions } as never);
+  return { secrets, subscriptions };
+}
+
+beforeEach(() => {
+  resetMock();
+  registeredCommands.clear();
+  // The extension reads its own configuration; leave it at defaults unless a test changes it.
+  mock.state.configuration = {};
+});
+
+afterAll(() => {
+  for (const dir of temporaryDirectories) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('activation', () => {
+  it('registers every contributed command', () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+
+    expect([...registeredCommands.keys()].sort()).toEqual([
+      'sfccSandboxSwitcher.addSandbox',
+      'sfccSandboxSwitcher.clearCredential',
+      'sfccSandboxSwitcher.openBusinessManager',
+      'sfccSandboxSwitcher.removeSandbox',
+      'sfccSandboxSwitcher.switch',
+    ]);
+  });
+
+  it('does not throw when there is no workspace at all', () => {
+    expect(() => activateExtension()).not.toThrow();
+  });
+});
+
+describe('R1 — the indicator', () => {
+  it('shows the shortened hostname and code version', () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.visible).toBe(true);
+    expect(mock.lastStatusBarItem?.text).toContain('abcd-001');
+    expect(mock.lastStatusBarItem?.text).toContain('version1');
+  });
+
+  it('marks a host that is not in the sandbox list', () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+    // No sandboxes.json, so the active host is unrecognised.
+    expect(mock.lastStatusBarItem?.text).toContain('$(question)');
+  });
+
+  it('does not mark a host that is in the list', () => {
+    makeWorkspace({
+      dwJson: DW_JSON,
+      sandboxes: [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+    });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.text).not.toContain('$(question)');
+  });
+
+  it('gives a protected instance the warning background', () => {
+    makeWorkspace({
+      dwJson: DW_JSON,
+      sandboxes: [
+        { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com', protected: true },
+      ],
+    });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.text).toContain('$(shield)');
+    expect(mock.lastStatusBarItem?.backgroundColor?.id).toBe('statusBarItem.warningBackground');
+  });
+
+  it('leaves an ordinary instance unhighlighted', () => {
+    makeWorkspace({
+      dwJson: DW_JSON,
+      sandboxes: [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+    });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.backgroundColor).toBeUndefined();
+  });
+});
+
+describe('A7 — nothing to show, nothing shown', () => {
+  it('hides the indicator when the folder has no connection file', () => {
+    makeWorkspace({});
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.visible).toBe(false);
+    expect(shown.errors).toEqual([]);
+    expect(shown.warnings).toEqual([]);
+  });
+});
+
+describe('dw.js', () => {
+  it('reports it as unwritable rather than rewriting it', () => {
+    makeWorkspace({ dwJs: true });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.visible).toBe(true);
+    expect(mock.lastStatusBarItem?.text).toContain('dw.js');
+    expect(mock.lastStatusBarItem?.backgroundColor?.id).toBe('statusBarItem.warningBackground');
+  });
+});
+
+describe('malformed dw.json', () => {
+  it('reports the problem without quoting the file contents (R13)', () => {
+    makeWorkspace({ dwJson: '{ "password": "SECRET-CANARY", "hostname": }' });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.text).toContain('$(error)');
+    const tooltip = JSON.stringify(mock.lastStatusBarItem?.tooltip ?? '');
+    expect(tooltip).not.toContain('SECRET-CANARY');
+  });
+});
+
+describe('A8 — external edits are reflected', () => {
+  it('picks up a hand edit on the next refresh', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+    expect(mock.lastStatusBarItem?.text).toContain('abcd-001');
+
+    // Somebody edits dw.json outside the editor.
+    fs.writeFileSync(
+      path.join(dir, 'dw.json'),
+      DW_JSON.replace('abcd-001', 'efgh-002').replace('version1', 'version2'),
+    );
+
+    // Any command triggers a refresh; the watcher does the same in the real editor.
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(mock.lastStatusBarItem?.text).toContain('efgh-002');
+    expect(mock.lastStatusBarItem?.text).toContain('version2');
+  });
+});
+
+describe('switching', () => {
+  const sandboxes = [
+    {
+      id: 'dev',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      username: 'first.last@example.com',
+    },
+    {
+      id: 'integration',
+      label: 'Shared integration',
+      hostname: 'efgh-002.dx.commercecloud.salesforce.com',
+      username: 'first.last@example.com',
+      codeVersion: 'version2',
+      protected: true,
+    },
+  ];
+
+  it('writes the new target and preserves every other key', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const { secrets } = activateExtension();
+    secrets.secrets.set(
+      'dw-json-manager:first.last@example.com@efgh-002.dx.commercecloud.salesforce.com',
+      'stored-password',
+    );
+
+    // Choose the "Shared integration" entry, and confirm the protected prompt.
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Shared integration')),
+    );
+    responses.warningMessage.push('Switch');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const written = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+    expect(written).toContain('"hostname": "efgh-002.dx.commercecloud.salesforce.com"');
+    expect(written).toContain('"code-version": "version2"');
+    expect(written).toContain('"password": "stored-password"');
+    // A2: the vendor keys survive.
+    expect(written).toContain('"cartridge": ["app_storefront", "int_vendor"]');
+    expect(written).toContain('"sitecode": "RefArch"');
+  });
+
+  it('A9 — does not write when a protected switch is declined', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Shared integration')),
+    );
+    // The user dismisses the confirmation.
+    responses.warningMessage.push(undefined);
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(DW_JSON);
+  });
+
+  it('R7 — prompts once for an unknown password and stores it in the keychain', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const { secrets } = activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Shared integration')),
+    );
+    responses.warningMessage.push('Switch');
+    responses.inputBox.push('freshly-entered-password');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(
+      secrets.secrets.get(
+        'dw-json-manager:first.last@example.com@efgh-002.dx.commercecloud.salesforce.com',
+      ),
+    ).toBe('freshly-entered-password');
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
+      '"password": "freshly-entered-password"',
+    );
+  });
+
+  it('R4 — expands a bare sandbox id typed as free text', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const { secrets } = activateExtension();
+    secrets.secrets.set(
+      'dw-json-manager:first.last@example.com@wxyz-009.dx.commercecloud.salesforce.com',
+      'stored-for-adhoc',
+    );
+
+    // Type an id that is in nobody's list, then take the offered ad-hoc target.
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Switch to')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const written = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+    expect(written).toContain('"hostname": "wxyz-009.dx.commercecloud.salesforce.com"');
+    expect(written).toContain('"password": "stored-for-adhoc"');
+    // The code version is not part of an ad-hoc target, so it must be left as it was.
+    expect(written).toContain('"code-version": "version1"');
+  });
+
+  it('R4 — accepts a pasted Business Manager URL', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const { secrets } = activateExtension();
+    secrets.secrets.set(
+      'dw-json-manager:first.last@example.com@wxyz-009.dx.commercecloud.salesforce.com',
+      'stored',
+    );
+
+    responses.quickPickTyped.push(
+      'https://wxyz-009.dx.commercecloud.salesforce.com/on/demandware.store/Sites-Site?x=1',
+    );
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Switch to')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
+      '"hostname": "wxyz-009.dx.commercecloud.salesforce.com"',
+    );
+  });
+
+  it('does not offer an ad-hoc target that duplicates a configured one', async () => {
+    makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    let offered: Array<{ label: string }> = [];
+    responses.quickPickTyped.push('efgh-002');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) => {
+      offered = items;
+      return undefined;
+    });
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(offered.filter((item) => item.label.includes('Switch to'))).toHaveLength(0);
+    expect(offered.some((item) => item.label.includes('Shared integration'))).toBe(true);
+  });
+});
+
+describe('R11 — Business Manager', () => {
+  it('opens the active instance', async () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+
+    await registeredCommands.get('sfccSandboxSwitcher.openBusinessManager')?.();
+
+    expect(shown.openedExternal).toEqual([
+      'https://abcd-001.dx.commercecloud.salesforce.com/on/demandware.store/Sites-Site',
+    ]);
+  });
+});
+
+describe('R14 — warn when dw.json can be committed', () => {
+  it('warns inside a repository with no matching .gitignore rule', () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON });
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+
+    activateExtension();
+
+    expect(shown.warnings.join(' ')).toContain('.gitignore');
+  });
+
+  it('stays quiet when dw.json is ignored', () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON });
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'dw.json\n');
+
+    activateExtension();
+
+    expect(shown.warnings).toEqual([]);
+  });
+
+  it('stays quiet outside a repository', () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+    expect(shown.warnings).toEqual([]);
+  });
+
+  it('respects the setting that turns it off', () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON });
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    mock.state.configuration['sfccSandboxSwitcher.warnWhenDwJsonIsCommittable'] = false;
+
+    activateExtension();
+
+    expect(shown.warnings).toEqual([]);
+  });
+});
