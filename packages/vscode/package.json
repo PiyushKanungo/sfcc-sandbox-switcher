@@ -17,6 +17,11 @@
   "engines": {
     "vscode": "^1.75.0"
   },
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#033F6F",
+    "theme": "dark"
+  },
   "categories": [
     "Other"
   ],
