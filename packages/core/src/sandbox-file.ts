@@ -100,6 +100,79 @@ export function addSandbox(file: string, entry: SandboxInput): void {
 }
 
 /**
+ * Fields that may be changed on an existing entry.
+ *
+ * `null` clears an optional field, which is different from omitting it: omitting means "leave
+ * as it is", and there would otherwise be no way to un-set a code version once given one.
+ */
+export interface SandboxChanges {
+  label?: string | null;
+  hostname?: string;
+  codeVersion?: string | null;
+  username?: string | null;
+  protected?: boolean;
+}
+
+/** Fields in the order they appear in an entry, so edits do not shuffle the file around. */
+const EDITABLE_FIELDS: ReadonlyArray<keyof SandboxChanges> = [
+  'label',
+  'hostname',
+  'codeVersion',
+  'username',
+  'protected',
+];
+
+/**
+ * Change fields on an existing sandbox (R5).
+ *
+ * Each field is edited individually so the rest of the entry — and the rest of the file —
+ * keeps its formatting, exactly as `dw.json` edits do.
+ *
+ * @returns true if the entry was found and updated, false if the id was not present.
+ * @throws {Error} if a supplied hostname cannot be read.
+ */
+export function updateSandbox(file: string, id: string, changes: SandboxChanges): boolean {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false;
+    }
+    throw error;
+  }
+
+  const entries = readEntries(text, file);
+  const index = entries.findIndex((existing) => existing.id === id);
+  if (index === -1) {
+    return false;
+  }
+
+  const formattingOptions = detectFormatting(text);
+  let result = text;
+
+  for (const field of EDITABLE_FIELDS) {
+    if (!(field in changes)) {
+      continue;
+    }
+    const value = changes[field];
+    if (value === undefined) {
+      continue;
+    }
+
+    // Normalise before storing, so the file always holds canonical hostnames.
+    const stored =
+      field === 'hostname' ? normalizeHostname(value as string) : value === null ? undefined : value;
+
+    const edits = modify(result, ['sandboxes', index, field], stored, { formattingOptions });
+    result = applyEdits(result, edits);
+  }
+
+  writeListText(file, result);
+  return true;
+}
+
+/**
  * Remove a sandbox by id.
  *
  * @returns true if an entry was removed, false if the id was not present.

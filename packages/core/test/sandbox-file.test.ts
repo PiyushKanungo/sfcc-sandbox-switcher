@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { addSandbox, removeSandbox } from '../src/sandbox-file';
+import { addSandbox, removeSandbox, updateSandbox } from '../src/sandbox-file';
 import { loadSandboxListFile } from '../src/sandboxes';
 import { cleanupTempDirs, makeTempDir } from './helpers';
 
@@ -123,6 +123,141 @@ describe('addSandbox', () => {
     const file = listPath();
     addSandbox(file, { id: 'dev', hostname: 'abcd-001' });
     expect(fs.readFileSync(file)[0]).toBe(0x7b);
+  });
+});
+
+describe('updateSandbox', () => {
+  const seeded = (): string => {
+    const file = listPath();
+    addSandbox(file, {
+      id: 'dev',
+      label: 'My dev sandbox',
+      hostname: 'abcd-001',
+      codeVersion: 'version1',
+      username: 'first.last@example.com',
+    });
+    addSandbox(file, { id: 'qa', hostname: 'abcd-002' });
+    return file;
+  };
+
+  it('changes one field and leaves the rest alone', () => {
+    const file = seeded();
+    expect(updateSandbox(file, 'dev', { codeVersion: 'version2' })).toBe(true);
+
+    const entry = loadSandboxListFile(file, 'project').sandboxes[0];
+    expect(entry).toMatchObject({
+      id: 'dev',
+      label: 'My dev sandbox',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      codeVersion: 'version2',
+      username: 'first.last@example.com',
+    });
+  });
+
+  it('does not disturb the other entries', () => {
+    const file = seeded();
+    updateSandbox(file, 'dev', { label: 'Renamed' });
+
+    const list = loadSandboxListFile(file, 'project');
+    expect(list.sandboxes.map((s) => s.id)).toEqual(['dev', 'qa']);
+    expect(list.sandboxes[1]).toMatchObject({
+      id: 'qa',
+      hostname: 'abcd-002.dx.commercecloud.salesforce.com',
+    });
+  });
+
+  it('normalises a new hostname', () => {
+    const file = seeded();
+    updateSandbox(file, 'dev', { hostname: 'https://efgh-009.dx.commercecloud.salesforce.com/on/x' });
+
+    expect(loadSandboxListFile(file, 'project').sandboxes[0]?.hostname).toBe(
+      'efgh-009.dx.commercecloud.salesforce.com',
+    );
+  });
+
+  it('clears an optional field when given null', () => {
+    // Without this there would be no way to un-set a code version once one was given.
+    const file = seeded();
+    updateSandbox(file, 'dev', { codeVersion: null });
+
+    const entry = loadSandboxListFile(file, 'project').sandboxes[0];
+    expect(entry?.codeVersion).toBeUndefined();
+    expect(entry?.label).toBe('My dev sandbox');
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('codeVersion');
+  });
+
+  it('adds a field that was not there before', () => {
+    const file = seeded();
+    updateSandbox(file, 'qa', { codeVersion: 'version3', protected: true });
+
+    expect(loadSandboxListFile(file, 'project').sandboxes[1]).toMatchObject({
+      id: 'qa',
+      codeVersion: 'version3',
+      protected: true,
+    });
+  });
+
+  it('changes several fields at once', () => {
+    const file = seeded();
+    updateSandbox(file, 'dev', {
+      label: 'Renamed',
+      codeVersion: 'version9',
+      protected: true,
+    });
+
+    expect(loadSandboxListFile(file, 'project').sandboxes[0]).toMatchObject({
+      label: 'Renamed',
+      codeVersion: 'version9',
+      protected: true,
+    });
+  });
+
+  it('leaves omitted fields untouched', () => {
+    const file = seeded();
+    updateSandbox(file, 'dev', {});
+
+    expect(loadSandboxListFile(file, 'project').sandboxes[0]).toMatchObject({
+      label: 'My dev sandbox',
+      codeVersion: 'version1',
+    });
+  });
+
+  it('reports when the id is not present', () => {
+    expect(updateSandbox(seeded(), 'nope', { label: 'x' })).toBe(false);
+  });
+
+  it('reports false for a file that does not exist', () => {
+    expect(updateSandbox(listPath(), 'dev', { label: 'x' })).toBe(false);
+  });
+
+  it('rejects an unusable hostname without writing', () => {
+    const file = seeded();
+    const before = fs.readFileSync(file, 'utf8');
+    expect(() => updateSandbox(file, 'dev', { hostname: 'nonsense' })).toThrow();
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it("preserves a teammate's comments", () => {
+    const file = listPath();
+    fs.writeFileSync(
+      file,
+      [
+        '{',
+        '  // Shared team sandboxes',
+        '  "sandboxes": [',
+        '    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" }',
+        '  ]',
+        '}',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    updateSandbox(file, 'dev', { codeVersion: 'version2' });
+
+    const contents = fs.readFileSync(file, 'utf8');
+    expect(contents).toContain('// Shared team sandboxes');
+    expect(loadSandboxListFile(file, 'project').sandboxes[0]?.codeVersion).toBe('version2');
   });
 });
 

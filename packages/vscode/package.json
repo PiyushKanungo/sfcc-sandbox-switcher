@@ -2,7 +2,7 @@
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
   "description": "See which SFCC sandbox you are pointed at, and switch instances without editing dw.json by hand.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
   "publisher": "piyushkanungo",
   "private": true,
@@ -50,6 +50,11 @@
         "category": "SFCC Sandbox"
       },
       {
+        "command": "sfccSandboxSwitcher.editSandbox",
+        "title": "Edit Sandbox",
+        "category": "SFCC Sandbox"
+      },
+      {
         "command": "sfccSandboxSwitcher.removeSandbox",
         "title": "Remove Sandbox",
         "category": "SFCC Sandbox"
@@ -88,6 +93,12 @@
           "type": "boolean",
           "default": true,
           "description": "Warn when dw.json is inside a git repository without a .gitignore rule covering it. dw.json holds your password in plaintext, so committing it exposes the credential."
+        },
+        "sfccSandboxSwitcher.sandboxListPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Where your personal sandbox list is kept. Leave blank to use `~/.dw-json-manager/sandboxes.json`. Set this if you keep the file somewhere else — the extension only reads the list from a location it knows about."
         },
         "sfccSandboxSwitcher.confirmProtectedSwitch": {
           "type": "boolean",

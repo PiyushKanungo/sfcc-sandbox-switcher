@@ -18,8 +18,9 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { showDiagnostics } from './diagnostics';
+import { editSandbox } from './edit-sandbox';
 import { SecretStorageCredentialStore } from './secret-storage';
-import { type Session, readSession } from './session';
+import { type Session, configuredUserListPath, readSession } from './session';
 import { StatusBar } from './status-bar';
 import { pickTarget, switchTo } from './switch';
 
@@ -134,6 +135,13 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
 
+    vscode.commands.registerCommand('sfccSandboxSwitcher.editSandbox', async () => {
+      const ready = requireReady();
+      if (ready !== undefined && (await editSandbox(ready))) {
+        refresh();
+      }
+    }),
+
     vscode.commands.registerCommand('sfccSandboxSwitcher.removeSandbox', async () => {
       const ready = requireReady();
       if (ready === undefined) {
@@ -159,7 +167,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
       const file =
         picked.sandbox.source === 'user'
-          ? userSandboxListPath()
+          ? configuredUserListPath() ?? userSandboxListPath()
           : projectSandboxListPath(ready.projectDir);
 
       try {
@@ -212,6 +220,72 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   refresh();
+}
+
+/**
+ * Ask which list file to write to.
+ *
+ * Three answers, because the two obvious ones do not cover everybody: some people keep their
+ * personal list on a synced drive, or alongside other tooling config. Choosing a custom
+ * location also records it in settings — a list written somewhere the extension does not read
+ * would silently vanish, which is worse than not offering the choice at all.
+ */
+async function chooseListFile(
+  session: Session & { kind: 'ready' },
+  title: string,
+): Promise<string | undefined> {
+  const configured = configuredUserListPath();
+  const personalPath = configured ?? userSandboxListPath();
+
+  interface DestinationItem extends vscode.QuickPickItem {
+    file?: string;
+    choose?: true;
+  }
+
+  const items: DestinationItem[] = [
+    {
+      label: '$(person) Personal',
+      detail: configured === undefined
+        ? 'Your home directory — available in every project'
+        : `Your chosen location — ${configured}`,
+      file: personalPath,
+    },
+    {
+      label: '$(folder) This project',
+      detail: 'Next to dw.json — commit it to share with your team',
+      file: projectSandboxListPath(session.projectDir),
+    },
+    {
+      label: '$(file-directory) Choose a location…',
+      detail: 'Pick where to keep your personal list, and remember it',
+      choose: true,
+    },
+  ];
+
+  const picked = await vscode.window.showQuickPick(items, { title });
+  if (picked === undefined) {
+    return undefined;
+  }
+  if (picked.choose !== true) {
+    return picked.file;
+  }
+
+  const chosen = await vscode.window.showSaveDialog({
+    title: 'Where should your sandbox list be kept?',
+    defaultUri: vscode.Uri.file(personalPath),
+    filters: { JSON: ['json'] },
+    saveLabel: 'Use this location',
+  });
+  if (chosen === undefined) {
+    return undefined;
+  }
+
+  // Record it, or the list is written once and never read again.
+  await vscode.workspace
+    .getConfiguration('sfccSandboxSwitcher')
+    .update('sandboxListPath', chosen.fsPath, vscode.ConfigurationTarget.Global);
+
+  return chosen.fsPath;
 }
 
 /** Collect the details for a new sandbox and save it to the chosen list (R5). */
@@ -309,27 +383,13 @@ async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void
     return;
   }
 
-  const destination = await vscode.window.showQuickPick(
-    [
-      {
-        label: '$(person) Personal',
-        detail: 'Saved in your home directory, available in every project',
-        file: userSandboxListPath(),
-      },
-      {
-        label: '$(folder) This project',
-        detail: 'Saved next to dw.json — commit it to share with your team',
-        file: projectSandboxListPath(session.projectDir),
-      },
-    ],
-    { title: 'Add sandbox — where should it be saved?' },
-  );
+  const destination = await chooseListFile(session, 'Add sandbox — where should it be saved?');
   if (destination === undefined) {
     return;
   }
 
   try {
-    addSandbox(destination.file, {
+    addSandbox(destination, {
       id,
       hostname,
       ...(label === '' ? {} : { label }),

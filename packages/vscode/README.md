@@ -91,10 +91,20 @@ Project list: `sandboxes.json` next to `dw.json`, committed. Personal list:
 | Command | What it does |
 |---|---|
 | **SFCC Sandbox: Switch Sandbox** | Open the picker (also the status bar click action) |
-| **SFCC Sandbox: Add Sandbox** | Save a new sandbox to the project or personal list |
+| **SFCC Sandbox: Add Sandbox** | Save a new sandbox, choosing where the list is kept |
+| **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
+| **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
+
+## Code version
+
+Switching leaves `dw.json`'s `code-version` **alone** unless a sandbox explicitly declares
+one. Which code version you deploy into is your decision, not a property of the instance you
+happen to be pointed at, so nothing changes it behind your back. Set `codeVersion` on an entry
+only for an instance that genuinely needs a different one — and nothing is validated, so if
+the version does not exist, Prophet will tell you at upload time.
 
 ## One thing to be aware of
 

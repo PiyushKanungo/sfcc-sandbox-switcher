@@ -49,6 +49,64 @@ describe('R9 — ships empty', () => {
   });
 });
 
+describe('a personal list kept somewhere of the user’s choosing', () => {
+  it('reads the list from an explicit path', () => {
+    const homeDir = makeTempDir('dwjm-home-');
+    const projectDir = makeTempDir('dwjm-project-');
+    const chosen = path.join(makeTempDir('dwjm-elsewhere-'), 'my-sandboxes.json');
+    writeFile(chosen, JSON.stringify({ sandboxes: [sandbox('chosen', 'abcd-001')] }));
+
+    const list = loadSandboxes({ homeDir, projectDir, userListPath: chosen });
+    expect(list.sandboxes.map((s) => s.id)).toEqual(['chosen']);
+    expect(list.sandboxes[0]?.source).toBe('user');
+  });
+
+  it('takes precedence over the default home location', () => {
+    const homeDir = makeTempDir('dwjm-home-');
+    writeFile(userSandboxListPath(homeDir), JSON.stringify({ sandboxes: [sandbox('home', 'abcd-001')] }));
+
+    const chosen = path.join(makeTempDir('dwjm-elsewhere-'), 'my-sandboxes.json');
+    writeFile(chosen, JSON.stringify({ sandboxes: [sandbox('elsewhere', 'abcd-002')] }));
+
+    const list = loadSandboxes({ homeDir, userListPath: chosen });
+    expect(list.sandboxes.map((s) => s.id)).toEqual(['elsewhere']);
+  });
+
+  it('is still overridden by the project list on id collision', () => {
+    const homeDir = makeTempDir('dwjm-home-');
+    const projectDir = makeTempDir('dwjm-project-');
+    const chosen = path.join(makeTempDir('dwjm-elsewhere-'), 'my-sandboxes.json');
+
+    writeFile(chosen, JSON.stringify({ sandboxes: [sandbox('dev', 'abcd-001', { label: 'mine' })] }));
+    writeFile(
+      projectSandboxListPath(projectDir),
+      JSON.stringify({ sandboxes: [sandbox('dev', 'abcd-002', { label: 'team' })] }),
+    );
+
+    const list = loadSandboxes({ homeDir, projectDir, userListPath: chosen });
+    expect(list.sandboxes).toHaveLength(1);
+    expect(list.sandboxes[0]?.label).toBe('team');
+  });
+
+  it('falls back to the default when the path is blank', () => {
+    const homeDir = makeTempDir('dwjm-home-');
+    writeFile(userSandboxListPath(homeDir), JSON.stringify({ sandboxes: [sandbox('home', 'abcd-001')] }));
+
+    expect(loadSandboxes({ homeDir, userListPath: '   ' }).sandboxes.map((s) => s.id)).toEqual([
+      'home',
+    ]);
+  });
+
+  it('treats a missing chosen file as an empty list, not an error', () => {
+    const list = loadSandboxes({
+      homeDir: makeTempDir('dwjm-home-'),
+      userListPath: path.join(makeTempDir(), 'never-created.json'),
+    });
+    expect(list.sandboxes).toEqual([]);
+    expect(list.problems).toEqual([]);
+  });
+});
+
 describe('two-level merge', () => {
   it('project entries win on id collision', () => {
     const { homeDir, projectDir } = setup({

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+**New: `SFCC Sandbox: Edit Sandbox`.** Change one field of a saved sandbox — its address, code
+version, username, label, or whether it is protected — without opening the JSON. Leaving a
+value blank clears the field, so a code version can be removed once set.
+
+**Keep your sandbox list wherever you like.** The save prompt now offers *Choose a location…*
+alongside the project and personal options, and remembers where you put it in the
+`sfccSandboxSwitcher.sandboxListPath` setting. The location has to be recorded because the
+extension only reads lists from places it knows about — a file saved anywhere else would be
+written once and never seen again.
+
 ## 0.1.2
 
 **Code version is left alone unless you ask for it.** Which code version you deploy into is

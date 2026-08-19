@@ -222,6 +222,14 @@ export interface LoadSandboxesOptions {
   projectDir?: string;
   /** Explicit home directory. Omit to use `DW_JSON_MANAGER_HOME`, then the real home. */
   homeDir?: string;
+  /**
+   * Full path to the personal list, when the user keeps it somewhere of their own choosing.
+   *
+   * Takes precedence over `homeDir`. A list saved somewhere the tool does not look would be
+   * written once and never read again, so the chosen location has to be recorded and passed
+   * back in here.
+   */
+  userListPath?: string;
 }
 
 /**
@@ -231,8 +239,13 @@ export interface LoadSandboxesOptions {
  * works with day to day, followed by personal entries that were not overridden.
  */
 export function loadSandboxes(options: LoadSandboxesOptions = {}): SandboxList {
-  // Passed through undefined so the environment override still applies (see userConfigDir).
-  const user = loadSandboxListFile(userSandboxListPath(options.homeDir), 'user');
+  // homeDir is passed through undefined so the environment override still applies
+  // (see userConfigDir); an explicit userListPath wins over both.
+  const userFile =
+    options.userListPath !== undefined && options.userListPath.trim() !== ''
+      ? options.userListPath
+      : userSandboxListPath(options.homeDir);
+  const user = loadSandboxListFile(userFile, 'user');
   const project =
     options.projectDir === undefined
       ? { sandboxes: [], problems: [] }

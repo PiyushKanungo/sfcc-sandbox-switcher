@@ -396,6 +396,134 @@ describe('switching', () => {
   });
 });
 
+describe('editing a sandbox without opening the JSON (R5)', () => {
+  const sandboxes = [
+    {
+      id: 'dev',
+      label: 'My dev sandbox',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      codeVersion: 'version1',
+      username: 'first.last@example.com',
+    },
+  ];
+
+  /** Drive: pick the sandbox, pick the field, supply the value. */
+  function drive(fieldLabel: string, value?: string): void {
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]); // the sandbox
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === fieldLabel),
+    );
+    if (value !== undefined) {
+      responses.inputBox.push(value);
+    }
+  }
+
+  it('changes the code version', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    drive('Code version', 'version9');
+    await registeredCommands.get('sfccSandboxSwitcher.editSandbox')?.();
+
+    const written = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<Record<string, unknown>>;
+    };
+    expect(written.sandboxes[0]?.['codeVersion']).toBe('version9');
+    // Nothing else moved.
+    expect(written.sandboxes[0]?.['label']).toBe('My dev sandbox');
+    expect(written.sandboxes[0]?.['username']).toBe('first.last@example.com');
+  });
+
+  it('clears a field when the value is left blank', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    drive('Code version', '');
+    await registeredCommands.get('sfccSandboxSwitcher.editSandbox')?.();
+
+    const written = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<Record<string, unknown>>;
+    };
+    expect(written.sandboxes[0]).not.toHaveProperty('codeVersion');
+    expect(written.sandboxes[0]?.['label']).toBe('My dev sandbox');
+  });
+
+  it('normalises a new address', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    drive('Address', 'efgh-002');
+    await registeredCommands.get('sfccSandboxSwitcher.editSandbox')?.();
+
+    const written = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<Record<string, unknown>>;
+    };
+    expect(written.sandboxes[0]?.['hostname']).toBe('efgh-002.dx.commercecloud.salesforce.com');
+  });
+
+  it('toggles protected through a quick pick, not a text box', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Protected'),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Yes')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.editSandbox')?.();
+
+    const written = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<Record<string, unknown>>;
+    };
+    expect(written.sandboxes[0]?.['protected']).toBe(true);
+  });
+
+  it('writes nothing when the user backs out', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+    activateExtension();
+
+    responses.quickPick.push(undefined); // dismissed at the sandbox picker
+    await registeredCommands.get('sfccSandboxSwitcher.editSandbox')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+  });
+
+  it('says so when there is nothing to edit', async () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+
+    await registeredCommands.get('sfccSandboxSwitcher.editSandbox')?.();
+
+    expect(shown.information.join(' ')).toContain('no sandboxes to edit');
+  });
+});
+
+describe('a personal list kept somewhere the user chose', () => {
+  it('is read from the configured path', () => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-elsewhere-'));
+    temporaryDirectories.push(elsewhere);
+    const listFile = path.join(elsewhere, 'my-sandboxes.json');
+    fs.writeFileSync(
+      listFile,
+      JSON.stringify({
+        sandboxes: [{ id: 'chosen', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      }),
+    );
+
+    makeWorkspace({ dwJson: DW_JSON });
+    mock.state.configuration['sfccSandboxSwitcher.sandboxListPath'] = listFile;
+
+    activateExtension();
+
+    // The active host matches the entry from the chosen location, so it is not marked unknown.
+    expect(mock.lastStatusBarItem?.text).not.toContain('$(question)');
+  });
+});
+
 describe('R11 — Business Manager', () => {
   it('opens the active instance', async () => {
     makeWorkspace({ dwJson: DW_JSON });

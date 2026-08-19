@@ -48,6 +48,19 @@ export type Session =
       exposure: DwJsonExposure;
     };
 
+/**
+ * Where the personal sandbox list lives.
+ *
+ * Blank means the default under the home directory. A user who keeps the file elsewhere has
+ * to record that here, since a list the extension cannot find is a list that does not exist.
+ */
+export function configuredUserListPath(): string | undefined {
+  const configured = vscode.workspace
+    .getConfiguration('sfccSandboxSwitcher')
+    .get<string>('sandboxListPath');
+  return configured === undefined || configured.trim() === '' ? undefined : configured.trim();
+}
+
 /** The workspace folder the user is effectively working in. */
 function activeWorkspaceFolder(): vscode.WorkspaceFolder | undefined {
   const activeUri = vscode.window.activeTextEditor?.document.uri;
@@ -83,7 +96,11 @@ export function readSession(): Session {
   }
 
   const projectDir = path.dirname(located.path);
-  const list = loadSandboxes({ projectDir });
+  const userListPath = configuredUserListPath();
+  const list = loadSandboxes({
+    projectDir,
+    ...(userListPath === undefined ? {} : { userListPath }),
+  });
   const active = resolveActive(dwJson, list.sandboxes);
 
   const session: Session = {
