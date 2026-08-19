@@ -17,6 +17,7 @@ import {
   userSandboxListPath,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { showDiagnostics } from './diagnostics';
 import { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
 import { StatusBar } from './status-bar';
@@ -28,7 +29,8 @@ const REFRESH_DEBOUNCE_MS = 150;
 export function activate(context: vscode.ExtensionContext): void {
   const secrets = new SecretStorageCredentialStore(context.secrets);
   const statusBar = new StatusBar();
-  context.subscriptions.push(statusBar);
+  const diagnosticsChannel = vscode.window.createOutputChannel('SFCC Sandbox Switcher');
+  context.subscriptions.push(statusBar, diagnosticsChannel);
 
   let session: Session = { kind: 'none' };
   let refreshTimer: NodeJS.Timeout | undefined;
@@ -62,6 +64,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeWorkspaceFolders(scheduleRefresh),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('sfccSandboxSwitcher')) {
+        // Placement changes need the item rebuilt, not just re-rendered.
+        statusBar.applyConfiguration();
         refresh();
       }
     }),
@@ -196,6 +200,15 @@ export function activate(context: vscode.ExtensionContext): void {
         `Removed the stored password for ${username} on ${ready.hostname}.`,
       );
     }),
+
+    vscode.commands.registerCommand('sfccSandboxSwitcher.showDiagnostics', async () => {
+      refresh();
+      const version =
+        (vscode.extensions.getExtension('piyushkanungo.sfcc-sandbox-switcher')?.packageJSON as
+          | { version?: string }
+          | undefined)?.version ?? 'unknown';
+      await showDiagnostics(diagnosticsChannel, session, secrets, version);
+    }),
   );
 
   refresh();
@@ -203,14 +216,17 @@ export function activate(context: vscode.ExtensionContext): void {
 
 /** Collect the details for a new sandbox and save it to the chosen list (R5). */
 async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
+  // Step 1 of 6. The steps are numbered in the titles because this is a long prompt chain
+  // and there is no other progress indication.
   const hostnameInput = await vscode.window.showInputBox({
-    title: 'Add sandbox — hostname',
-    prompt: 'A sandbox id such as "abcd-001", or a full hostname.',
-    placeHolder: 'abcd-001',
-    ignoreFocusOut: true,
+    title: 'Add sandbox (1/6) — address',
+    prompt:
+      'The sandbox address, e.g. "dev-example.demandware.net". ' +
+      'On-demand sandboxes can be entered as just "abcd-001". You will choose a short name next.',
+    placeHolder: 'dev-example.demandware.net',
     validateInput: (value) => {
       if (value.trim() === '') {
-        return 'Enter a sandbox id or hostname.';
+        return 'Enter the sandbox address.';
       }
       try {
         normalizeHostname(value);
@@ -228,43 +244,51 @@ async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void
   const hostname = normalizeHostname(hostnameInput);
 
   const id = await vscode.window.showInputBox({
-    title: 'Add sandbox — id',
-    prompt: 'Short identifier, unique within the list.',
+    title: 'Add sandbox (2/6) — short name',
+    prompt: 'A short name for this sandbox, e.g. "dev" or "staging". Used to identify it in your list.',
+    placeHolder: 'dev',
     value: /^([a-z0-9]+-[0-9]+)\./.exec(hostname)?.[1] ?? '',
-    ignoreFocusOut: true,
-    validateInput: (value) =>
-      /^[A-Za-z0-9._-]+$/.test(value)
+    validateInput: (value) => {
+      if (value.trim() === '') {
+        return 'Enter a short name.';
+      }
+      return /^[A-Za-z0-9._-]+$/.test(value)
         ? undefined
-        : 'Use only letters, digits, dot, dash and underscore.',
+        : 'Use only letters, digits, dot, dash and underscore.';
+    },
   });
   if (id === undefined) {
     return;
   }
 
   const label = await vscode.window.showInputBox({
-    title: 'Add sandbox — label (optional)',
-    prompt: 'Shown in the picker. Leave blank to use the id.',
-    ignoreFocusOut: true,
+    title: 'Add sandbox (3/6) — label (optional)',
+    prompt: 'Shown in the picker. Press Enter to skip and use the short name.',
+    placeHolder: 'My dev sandbox',
   });
   if (label === undefined) {
     return;
   }
 
   const username = await vscode.window.showInputBox({
-    title: 'Add sandbox — username (optional)',
-    prompt: 'Business Manager username. The password is asked for on first use.',
+    title: 'Add sandbox (4/6) — username (optional)',
+    prompt: 'Business Manager username. Press Enter to keep the suggestion.',
     value: typeof session.dwJson.username === 'string' ? session.dwJson.username : '',
-    ignoreFocusOut: true,
   });
   if (username === undefined) {
     return;
   }
 
+  // Deliberately not pre-filled. The code version is the developer's call, not a property of
+  // which sandbox you are pointed at, and silently changing it on a switch would be the same
+  // class of surprise this tool exists to prevent. Left blank, dw.json's code-version is never
+  // touched; set it only for an instance that genuinely needs a different one.
   const codeVersion = await vscode.window.showInputBox({
-    title: 'Add sandbox — code version (optional)',
-    prompt: 'Activated when switching to this sandbox.',
-    value: session.codeVersion ?? '',
-    ignoreFocusOut: true,
+    title: 'Add sandbox (5/6) — code version (optional)',
+    prompt:
+      'Leave blank to keep whatever code version dw.json already has. ' +
+      'Set one only if this sandbox needs a different code version.',
+    placeHolder: 'usually leave blank',
   });
   if (codeVersion === undefined) {
     return;
@@ -279,7 +303,7 @@ async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void
         value: true,
       },
     ],
-    { title: 'Add sandbox — is this a shared instance?', ignoreFocusOut: true },
+    { title: 'Add sandbox (6/6) — is this shared with other people?' },
   );
   if (protectedChoice === undefined) {
     return;
@@ -288,17 +312,17 @@ async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void
   const destination = await vscode.window.showQuickPick(
     [
       {
-        label: '$(folder) This project',
-        detail: `Saved next to dw.json — commit it to share with your team`,
-        file: projectSandboxListPath(session.projectDir),
-      },
-      {
         label: '$(person) Personal',
         detail: 'Saved in your home directory, available in every project',
         file: userSandboxListPath(),
       },
+      {
+        label: '$(folder) This project',
+        detail: 'Saved next to dw.json — commit it to share with your team',
+        file: projectSandboxListPath(session.projectDir),
+      },
     ],
-    { title: 'Add sandbox — where should it be saved?', ignoreFocusOut: true },
+    { title: 'Add sandbox — where should it be saved?' },
   );
   if (destination === undefined) {
     return;

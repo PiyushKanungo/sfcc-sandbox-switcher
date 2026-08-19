@@ -85,13 +85,14 @@ describe('activation', () => {
     makeWorkspace({ dwJson: DW_JSON });
     activateExtension();
 
-    expect([...registeredCommands.keys()].sort()).toEqual([
-      'sfccSandboxSwitcher.addSandbox',
-      'sfccSandboxSwitcher.clearCredential',
-      'sfccSandboxSwitcher.openBusinessManager',
-      'sfccSandboxSwitcher.removeSandbox',
-      'sfccSandboxSwitcher.switch',
-    ]);
+    // Derived from the manifest rather than hardcoded: a command declared but never
+    // registered shows up in the palette and does nothing when clicked.
+    const manifest = require('../package.json') as {
+      contributes: { commands: Array<{ command: string }> };
+    };
+    const declared = manifest.contributes.commands.map((entry) => entry.command).sort();
+
+    expect([...registeredCommands.keys()].sort()).toEqual(declared);
   });
 
   it('does not throw when there is no workspace at all', () => {
@@ -244,6 +245,55 @@ describe('switching', () => {
     // A2: the vendor keys survive.
     expect(written).toContain('"cartridge": ["app_storefront", "int_vendor"]');
     expect(written).toContain('"sitecode": "RefArch"');
+  });
+
+  it('leaves code-version alone for a sandbox that does not declare one', async () => {
+    // Which code version you deploy into is the developer's decision, not a property of the
+    // instance. Switching must not quietly change it.
+    const sandboxesWithoutCodeVersion = [
+      {
+        id: 'plain',
+        hostname: 'efgh-002.dx.commercecloud.salesforce.com',
+        username: 'first.last@example.com',
+      },
+    ];
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes: sandboxesWithoutCodeVersion });
+    const { secrets } = activateExtension();
+    secrets.secrets.set(
+      'dw-json-manager:first.last@example.com@efgh-002.dx.commercecloud.salesforce.com',
+      'stored',
+    );
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('plain')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const written = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+    expect(written).toContain('"hostname": "efgh-002.dx.commercecloud.salesforce.com"');
+    // Unchanged from the original file.
+    expect(written).toContain('"code-version": "version1"');
+  });
+
+  it('leaves code-version alone for a free-text target', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const { secrets } = activateExtension();
+    secrets.secrets.set(
+      'dw-json-manager:first.last@example.com@wxyz-009.dx.commercecloud.salesforce.com',
+      'stored',
+    );
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Switch to')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
+      '"code-version": "version1"',
+    );
   });
 
   it('A9 — does not write when a protected switch is declined', async () => {

@@ -1,0 +1,200 @@
+/**
+ * A report the user can paste into an issue without having to sanitise it first.
+ *
+ * The people using this tool work on internal instances whose names they usually should not
+ * publish, and the tool's own premise is that credentials leak by being pasted into chat
+ * during onboarding. So the report redacts every hostname and username by construction:
+ * there is no "safe mode" to forget to turn on, because the unredacted form is never built.
+ *
+ * What survives redaction is the *shape* of the value — enough to debug with, useless to an
+ * attacker. `development-na01-acme.demandware.net` becomes `<host>.demandware.net`, which
+ * still tells us it is a classic instance rather than an on-demand one.
+ */
+
+import {
+  type Sandbox,
+  CONFIG_DIR_ENV_VAR,
+  credentialAccount,
+  projectSandboxListPath,
+  userSandboxListPath,
+} from '@dw-json-manager/core';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import type { SecretStorageCredentialStore } from './secret-storage';
+import type { Session } from './session';
+
+/** On-demand sandboxes: `<realm>-<instance>.dx.commercecloud.salesforce.com`. */
+const ON_DEMAND = /^([a-z0-9]+)-([0-9]+)\.dx\.commercecloud\.salesforce\.com$/;
+
+/**
+ * Reduce a hostname to its shape.
+ *
+ * Keeps the domain, which is public knowledge and tells us which kind of instance this is;
+ * drops the realm and instance, which identify the customer.
+ */
+export function redactHostname(hostname: string | undefined): string {
+  if (hostname === undefined || hostname === '') {
+    return '(none)';
+  }
+
+  const host = hostname.toLowerCase();
+  if (ON_DEMAND.test(host)) {
+    return '<realm>-<nnn>.dx.commercecloud.salesforce.com';
+  }
+
+  const firstDot = host.indexOf('.');
+  return firstDot === -1 ? '<host>' : `<host>${host.slice(firstDot)}`;
+}
+
+/** Reduce a username to its shape: whether it is set, and whether it looks like an email. */
+export function redactUsername(username: string | undefined): string {
+  if (typeof username !== 'string' || username === '') {
+    return '(not set)';
+  }
+  return username.includes('@') ? '<user>@<domain>' : '<user>';
+}
+
+/** Replace the home directory with `~`, so the report does not carry the user's name. */
+function redactPath(filePath: string): string {
+  const home = os.homedir();
+  const normalized = filePath.split(path.sep).join('/');
+  const normalizedHome = home.split(path.sep).join('/');
+  return normalized.startsWith(normalizedHome)
+    ? `~${normalized.slice(normalizedHome.length)}`
+    : normalized;
+}
+
+/** Describe one sandbox without revealing which instance it is. */
+function describeSandbox(sandbox: Sandbox, active: boolean): string {
+  const flags = [
+    active ? 'active' : undefined,
+    sandbox.protected ? 'protected' : undefined,
+    sandbox.codeVersion === undefined ? undefined : 'has code version',
+    sandbox.username === undefined ? undefined : 'has username',
+  ].filter((flag): flag is string => flag !== undefined);
+
+  return `  - ${sandbox.source.padEnd(7)} ${redactHostname(sandbox.hostname)}${
+    flags.length > 0 ? `  [${flags.join(', ')}]` : ''
+  }`;
+}
+
+/**
+ * Build the diagnostic report.
+ *
+ * @param session the current state of the workspace
+ * @param secrets used only to check whether a credential exists — never to read one
+ */
+export async function buildReport(
+  session: Session,
+  secrets: SecretStorageCredentialStore,
+  extensionVersion: string,
+): Promise<string> {
+  const lines: string[] = [];
+  const add = (label: string, value: string): void => {
+    lines.push(`${label.padEnd(12)}${value}`);
+  };
+
+  lines.push('SFCC Sandbox Switcher — diagnostics');
+  lines.push('Hostnames, usernames and paths are redacted; this is safe to paste publicly.');
+  lines.push('');
+
+  add('Extension', extensionVersion);
+  add('VS Code', vscode.version);
+  add('Platform', `${process.platform} ${process.arch}, Node ${process.versions.node}`);
+  add(
+    'Config dir',
+    process.env[CONFIG_DIR_ENV_VAR] === undefined
+      ? 'default (~/.dw-json-manager)'
+      : `overridden by ${CONFIG_DIR_ENV_VAR}`,
+  );
+  add('Folders', String(vscode.workspace.workspaceFolders?.length ?? 0));
+  lines.push('');
+
+  switch (session.kind) {
+    case 'none':
+      add('Status', 'no dw.json found — the indicator hides itself');
+      return lines.join('\n');
+
+    case 'unwritable':
+      add('Status', 'found dw.js, which this extension will not rewrite');
+      add('File', redactPath(session.file));
+      return lines.join('\n');
+
+    case 'unreadable':
+      add('Status', 'dw.json could not be parsed');
+      add('File', redactPath(session.file));
+      add('Problem', session.message);
+      return lines.join('\n');
+
+    case 'ready':
+      break;
+  }
+
+  add('Status', 'ready');
+  add('dw.json', redactPath(session.file));
+  add('Keys', Object.keys(session.dwJson).sort().join(', ') || '(none)');
+  lines.push('');
+
+  add('Target', redactHostname(session.hostname));
+  add('Code ver.', session.codeVersion ?? '(not set in dw.json)');
+  add('Username', redactUsername(session.dwJson.username as string | undefined));
+  add(
+    'Matched',
+    session.active === undefined
+      ? 'no — this host is not in the sandbox list'
+      : `yes${session.active.protected ? ' (protected)' : ''}`,
+  );
+
+  // Whether a credential exists, never what it is.
+  const username = session.active?.username ?? (session.dwJson.username as string | undefined);
+  if (typeof username === 'string' && username !== '' && session.hostname !== undefined) {
+    const stored = await secrets.get(credentialAccount(username, session.hostname));
+    add('Keychain', stored === undefined ? 'no stored password for this target' : 'password stored');
+  } else {
+    add('Keychain', 'not checked — no username configured');
+  }
+
+  switch (session.exposure.kind) {
+    case 'no-repository':
+      add('Git', 'not in a git repository');
+      break;
+    case 'ignored':
+      add('Git', `dw.json ignored by rule "${session.exposure.rule}"`);
+      break;
+    case 'exposed':
+      add('Git', 'WARNING — in a repository and not covered by .gitignore');
+      break;
+  }
+
+  lines.push('');
+  add('Lists', `project: ${redactPath(projectSandboxListPath(session.projectDir))}`);
+  add('', `user:    ${redactPath(userSandboxListPath())}`);
+  add('Sandboxes', String(session.sandboxes.length));
+
+  for (const sandbox of session.sandboxes) {
+    lines.push(describeSandbox(sandbox, sandbox.hostname === session.hostname));
+  }
+
+  if (session.problems.length > 0) {
+    lines.push('');
+    lines.push(`Problems    ${session.problems.length}`);
+    for (const problem of session.problems) {
+      lines.push(`  - ${problem}`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/** Show the report in an output channel, which the user can copy from. */
+export async function showDiagnostics(
+  channel: vscode.OutputChannel,
+  session: Session,
+  secrets: SecretStorageCredentialStore,
+  extensionVersion: string,
+): Promise<void> {
+  channel.clear();
+  channel.appendLine(await buildReport(session, secrets, extensionVersion));
+  channel.show(true);
+}

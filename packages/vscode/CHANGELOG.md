@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.2
+
+**Code version is left alone unless you ask for it.** Which code version you deploy into is
+your decision, not a consequence of which sandbox you are pointed at, so switching no longer
+touches `dw.json`'s `code-version` unless a sandbox explicitly declares one. The Add Sandbox
+prompt no longer pre-fills it either — blank is the sensible answer for most people.
+
+**Clearer Add Sandbox prompts.** The first step asked for "a sandbox id or a hostname" while
+the *next* step also asked for an "id", meaning something completely different. It now asks
+plainly for the address, says a short name comes next, and numbers the steps.
+
+**Prompts close when you click away.** Every prompt was pinned open; now only the password
+prompt is, since that is the one where you may need to go and open a password manager.
+
+**Status bar position applies immediately.** Changing the alignment or priority setting used
+to do nothing until the window was reloaded.
+
+**New: `SFCC Sandbox: Show Diagnostics`.** Produces a report you can paste into a bug report
+without sanitising it — hostnames, usernames and paths are redacted by construction, and
+passwords are never included. It reports whether a credential exists, not what it is.
+
 ## 0.1.1
 
 Fixes the extension failing to start. 0.1.0 was packaged against a dependency's UMD build

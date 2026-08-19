@@ -76,6 +76,7 @@ export const shown = {
   errors: [] as string[],
   statusMessages: [] as string[],
   openedExternal: [] as string[],
+  outputChannel: [] as string[],
 };
 
 export function resetMock(): void {
@@ -89,6 +90,7 @@ export function resetMock(): void {
   shown.errors.length = 0;
   shown.statusMessages.length = 0;
   shown.openedExternal.length = 0;
+  shown.outputChannel.length = 0;
   state.workspaceFolders = undefined;
   state.configuration = {};
 }
@@ -226,7 +228,42 @@ export const window = {
   onDidChangeActiveTextEditor(): { dispose(): void } {
     return noopDisposable;
   },
+
+  createOutputChannel(name: string): any {
+    const channel = {
+      name,
+      lines: [] as string[],
+      appendLine(line: string) {
+        this.lines.push(line);
+        shown.outputChannel.push(line);
+      },
+      append(text: string) {
+        shown.outputChannel.push(text);
+      },
+      clear() {
+        this.lines.length = 0;
+      },
+      show() {
+        /* nothing to focus in tests */
+      },
+      hide() {},
+      dispose() {},
+    };
+    return channel;
+  },
 };
+
+/** Extension metadata lookup, used to report the running version in diagnostics. */
+export const extensions = {
+  getExtension(id: string): { packageJSON: { version: string } } | undefined {
+    return id === 'piyushkanungo.sfcc-sandbox-switcher'
+      ? { packageJSON: { version: '0.0.0-test' } }
+      : undefined;
+  },
+};
+
+/** VS Code's own version, reported in diagnostics. */
+export const version = '1.75.0-test';
 
 export const workspace = {
   get workspaceFolders() {

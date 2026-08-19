@@ -19,21 +19,68 @@ import * as vscode from 'vscode';
 import type { Session } from './session';
 
 export class StatusBar {
-  private readonly item: vscode.StatusBarItem;
+  private item: vscode.StatusBarItem;
+  /** Settings the item was created with; alignment and priority are fixed once created. */
+  private placement: { alignment: vscode.StatusBarAlignment; priority: number };
+  /** Last rendered session, so the item can be rebuilt without waiting for a refresh. */
+  private lastSession: Session | undefined;
 
   constructor() {
-    const configuration = vscode.workspace.getConfiguration('sfccSandboxSwitcher');
-    const alignment =
-      configuration.get<string>('statusBar.alignment') === 'left'
-        ? vscode.StatusBarAlignment.Left
-        : vscode.StatusBarAlignment.Right;
-    const priority = configuration.get<number>('statusBar.priority') ?? 100;
+    this.placement = StatusBar.readPlacement();
+    this.item = StatusBar.createItem(this.placement);
+  }
 
-    this.item = vscode.window.createStatusBarItem(alignment, priority);
-    this.item.command = 'sfccSandboxSwitcher.switch';
+  private static readPlacement(): {
+    alignment: vscode.StatusBarAlignment;
+    priority: number;
+  } {
+    const configuration = vscode.workspace.getConfiguration('sfccSandboxSwitcher');
+    return {
+      alignment:
+        configuration.get<string>('statusBar.alignment') === 'left'
+          ? vscode.StatusBarAlignment.Left
+          : vscode.StatusBarAlignment.Right,
+      priority: configuration.get<number>('statusBar.priority') ?? 100,
+    };
+  }
+
+  private static createItem(placement: {
+    alignment: vscode.StatusBarAlignment;
+    priority: number;
+  }): vscode.StatusBarItem {
+    const item = vscode.window.createStatusBarItem(placement.alignment, placement.priority);
+    item.command = 'sfccSandboxSwitcher.switch';
+    return item;
+  }
+
+  /**
+   * Re-create the item if its placement settings changed.
+   *
+   * VS Code fixes alignment and priority when a status bar item is created, so the only way
+   * to move one is to replace it. Without this, changing the setting appears to do nothing
+   * until the window is reloaded — which reads as the setting being broken.
+   */
+  applyConfiguration(): void {
+    const placement = StatusBar.readPlacement();
+    if (
+      placement.alignment === this.placement.alignment &&
+      placement.priority === this.placement.priority
+    ) {
+      return;
+    }
+
+    this.item.dispose();
+    this.placement = placement;
+    this.item = StatusBar.createItem(placement);
+
+    if (this.lastSession !== undefined) {
+      this.render(this.lastSession);
+    }
   }
 
   render(session: Session): void {
+    this.lastSession = session;
+
     switch (session.kind) {
       case 'none':
         // No connection file: say nothing rather than imply something (A7).

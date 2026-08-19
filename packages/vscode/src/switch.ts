@@ -160,7 +160,6 @@ async function resolveUsername(
     title: 'Business Manager username',
     prompt: 'Used to look up the stored password for this instance.',
     placeHolder: 'first.last@example.com',
-    ignoreFocusOut: true,
   });
 }
 
@@ -208,8 +207,11 @@ export async function switchTo(
   }
 
   const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
-  const codeVersion =
-    target.kind === 'sandbox' ? target.sandbox.codeVersion : session.codeVersion;
+
+  // Only a sandbox that explicitly declares a code version changes it. Which code version a
+  // developer deploys into is their decision, not a consequence of which instance they are
+  // pointed at — so an ad-hoc target, and any sandbox without one, leaves the field untouched.
+  const codeVersion = target.kind === 'sandbox' ? target.sandbox.codeVersion : undefined;
 
   const username = await resolveUsername(target, session);
   if (username === undefined || username === '') {
