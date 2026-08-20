@@ -29,7 +29,19 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm install
       - run: npm run typecheck
+      # `npm test` builds first (see `pretest`), and one test loads the built bundle: the
+      # shipped extension must resolve nothing at runtime beyond the vscode API and Node's
+      # own fs/os/path.
       - run: npm test
-      # Bundling is part of correctness here: the shipped extension must resolve nothing at
-      # runtime beyond the vscode API and Node's own fs/os/path.
-      - run: npm run build
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Type-aware linting only; the runtime baseline is proven by the test matrix.
+          node-version: '20'
+      - run: npm install
+      - run: npm run lint

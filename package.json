@@ -1,8 +1,8 @@
 {
   "name": "dw-json-manager",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "SFCC Sandbox Switcher — make the sandbox your dw.json points at impossible to forget and trivial to change.",
+  "description": "SFCC Sandbox Switcher \u2014 make the sandbox your dw.json points at impossible to forget and trivial to change.",
   "license": "MIT",
   "engines": {
     "node": ">=16.20.0"
@@ -13,16 +13,21 @@
   "scripts": {
     "build": "tsc -b && npm run build --workspace sfcc-sandbox-switcher",
     "typecheck": "tsc -b && tsc -p packages/core/tsconfig.spec.json && tsc -p packages/vscode/tsconfig.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "clean": "tsc -b --clean",
     "pretest": "npm run build",
     "test": "jest",
     "test:watch": "jest --watch"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/jest": "^29.5.12",
     "@types/node": "^16.18.126",
+    "eslint": "^9.39.5",
     "jest": "^29.7.0",
     "ts-jest": "^29.1.5",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.67.0"
   }
 }

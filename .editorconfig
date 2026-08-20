@@ -1,0 +1,19 @@
+# Shared editor settings, so a contributor's defaults cannot reintroduce the formatting
+# problems this project exists to prevent — a BOM or CRLF in a connection file is a real bug,
+# not a style preference.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.md]
+# Trailing spaces are meaningful in Markdown line breaks.
+trim_trailing_whitespace = false
+
+[*.{yml,yaml}]
+indent_size = 2

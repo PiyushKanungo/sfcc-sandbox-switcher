@@ -233,7 +233,7 @@ describe('validation', () => {
     const projectDir = makeTempDir('dwjm-project-');
     writeFile(
       projectSandboxListPath(projectDir),
-      '﻿' + JSON.stringify({ sandboxes: [sandbox('dev', 'abcd-001')] }),
+      '\uFEFF' + JSON.stringify({ sandboxes: [sandbox('dev', 'abcd-001')] }),
     );
 
     const list = loadSandboxes({ homeDir, projectDir });

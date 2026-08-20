@@ -214,7 +214,7 @@ export function loadSandboxListFile(file: string, source: 'user' | 'project'): S
     return { sandboxes: [], problems: [{ file, message: (error as Error).message }] };
   }
 
-  return parseSandboxList(text.replace(/^﻿/, ''), file, source);
+  return parseSandboxList(text.replace(/^\uFEFF/, ''), file, source);
 }
 
 export interface LoadSandboxesOptions {

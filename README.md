@@ -11,16 +11,17 @@ uploads on save, silently, to whatever `dw.json` last said — so a developer wh
 Friday and forgot will quietly deploy onto the wrong instance on Monday. This tool is a
 guardrail against that, which happens to also save the typing.
 
-> **Status: in development.** The shared core is built and tested; the CLI and the VS Code
-> extension are next. See [docs/PRD.md](docs/PRD.md) for the full product requirements.
+[**Install from the VS Code Marketplace**](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
+ · [Changelog](packages/vscode/CHANGELOG.md) · [Product requirements](docs/PRD.md)
 
-## What it will do
+## What it does
 
-- Show the active sandbox in the status bar at all times, so the target is never a guess.
-- Switch instances in two clicks, with no retyping.
-- Keep Business Manager passwords in the OS keychain instead of a plaintext file.
-- Let a team share one sandbox list through version control.
-- Require confirmation before switching to instances flagged as protected.
+- Shows the active sandbox in the status bar at all times, so the target is never a guess.
+- Switches instances in two clicks, with no retyping.
+- Keeps Business Manager passwords in the OS keychain instead of a plaintext file.
+- Lets a team share one sandbox list through version control.
+- Requires confirmation before switching to instances flagged as protected.
+- Warns when `dw.json` is committable, and offers to add it to `.gitignore`.
 
 It does **not** upload cartridges, debug, or tail logs — [Prophet
 Debugger](https://marketplace.visualstudio.com/items?itemName=SqrTT.prophet) owns those and
@@ -46,22 +47,35 @@ does them well. This works alongside it.
 
 | Path | Contents |
 |---|---|
+| `packages/vscode` | The extension: status bar, picker, commands, keychain |
 | `packages/core` | `dw.json` handling, sandbox list resolution, credential abstraction |
 | `schemas/` | JSON Schema for `sandboxes.json` |
 | `docs/PRD.md` | Product requirements |
 
+A companion CLI is described in the PRD but is **not built yet**; only the two packages above
+exist today.
+
 ## Development
 
-Requires Node 16.20 or newer.
+Requires Node 16.20 or newer. See [CONTRIBUTING.md](CONTRIBUTING.md) for the handful of rules
+that matter more than the tests.
 
 ```bash
 npm install
-npm run typecheck
 npm test
 ```
 
+| Command | What it does |
+|---|---|
+| `npm test` | Build, then run every test |
+| `npm run typecheck` | Types only |
+| `npm run lint` | ESLint, type-aware |
+| `npm run build` | Compile `core`, bundle the extension |
+
 CI runs the suite on Node 16, 18 and 20, and additionally on Windows and macOS — the
-`dw.json` writer is the most platform-sensitive code in the project.
+`dw.json` writer is the most platform-sensitive code in the project. One test loads the
+*built bundle* rather than the source, because a shipped artifact can be broken while every
+source-level test passes.
 
 ## Configuration
 

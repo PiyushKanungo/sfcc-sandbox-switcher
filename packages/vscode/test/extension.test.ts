@@ -20,7 +20,6 @@ import {
   responses,
   setWorkspaceFolder,
   shown,
-  lastStatusBarItem,
 } from './vscode-mock';
 import * as mock from './vscode-mock';
 

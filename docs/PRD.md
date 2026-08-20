@@ -7,11 +7,15 @@ impossible to forget — and trivial to change.
 |---|---|
 | **Version** | 0.2 |
 | **Date** | 19 Aug 2026 |
-| **Status** | Building (core-first) |
+| **Status** | Extension shipped; CLI not started |
 | **Distribution** | Public Marketplace (eventual target) |
 
 > This document supersedes `dw-json-manager-prd-draft.txt` (archived under `docs/archive/`).
 > Section 12 lists what changed and why.
+
+> **What exists today:** `@dw-json-manager/core` and the VS Code extension, published to the
+> Marketplace. The CLI described in §4 and §10 is **not built**; requirements R10, and
+> acceptance criteria A10 and A14, are therefore outstanding rather than met.
 
 ---
 

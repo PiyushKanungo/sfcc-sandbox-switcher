@@ -132,7 +132,7 @@ export async function pickTarget(
       });
 
       picker.onDidTriggerItemButton((event) => {
-        const sandbox = (event.item as QuickPickSandboxItem).sandbox;
+        const sandbox = (event.item).sandbox;
         if (sandbox !== undefined) {
           resolve({ kind: 'edit', sandbox });
           picker.hide();

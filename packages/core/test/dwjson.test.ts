@@ -114,7 +114,7 @@ describe('A4 — never write a byte-order mark', () => {
   it('strips an existing BOM on read and does not write it back', () => {
     const dir = makeTempDir();
     const file = path.join(dir, 'dw.json');
-    fs.writeFileSync(file, '﻿' + REALISTIC_DW_JSON, 'utf8');
+    fs.writeFileSync(file, '\uFEFF' + REALISTIC_DW_JSON, 'utf8');
 
     const read = readDwJson(file);
     expect(read.hadBom).toBe(true);
@@ -129,7 +129,7 @@ describe('A4 — never write a byte-order mark', () => {
   it('refuses to write a BOM even if one is passed in', () => {
     const dir = makeTempDir();
     const file = path.join(dir, 'dw.json');
-    writeDwJson(file, '﻿{}\n');
+    writeDwJson(file, '\uFEFF{}\n');
     expect(fs.readFileSync(file)[0]).toBe(0x7b);
   });
 });

@@ -1,0 +1,128 @@
+/**
+ * Adding a sandbox to a list (R5).
+ *
+ * A six-step prompt chain, numbered in the titles because VS Code gives no other progress
+ * indication and an unnumbered chain of six boxes feels like it will never end.
+ */
+
+import { addSandbox, normalizeHostname } from '@dw-json-manager/core';
+import * as vscode from 'vscode';
+import { chooseListFile } from './list-files';
+import type { Session } from './session';
+
+/** On-demand hosts carry a sensible default short name in their first label. */
+const ON_DEMAND_PREFIX = /^([a-z0-9]+-[0-9]+)\./;
+
+/** Collect the details for a new sandbox and save it to the chosen list. */
+export async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
+  const hostnameInput = await vscode.window.showInputBox({
+    title: 'Add sandbox (1/6) — address',
+    prompt:
+      'The sandbox address, e.g. "dev-example.demandware.net". ' +
+      'On-demand sandboxes can be entered as just "abcd-001". You will choose a short name next.',
+    placeHolder: 'dev-example.demandware.net',
+    validateInput: (value) => {
+      if (value.trim() === '') {
+        return 'Enter the sandbox address.';
+      }
+      try {
+        normalizeHostname(value);
+        return undefined;
+      } catch (error) {
+        // Safe to surface: the message never quotes the value (R13).
+        return (error as Error).message;
+      }
+    },
+  });
+  if (hostnameInput === undefined) {
+    return;
+  }
+
+  const hostname = normalizeHostname(hostnameInput);
+
+  const id = await vscode.window.showInputBox({
+    title: 'Add sandbox (2/6) — short name',
+    prompt:
+      'A short name for this sandbox, e.g. "dev" or "staging". Used to identify it in your list.',
+    placeHolder: 'dev',
+    value: ON_DEMAND_PREFIX.exec(hostname)?.[1] ?? '',
+    validateInput: (value) => {
+      if (value.trim() === '') {
+        return 'Enter a short name.';
+      }
+      return /^[A-Za-z0-9._-]+$/.test(value)
+        ? undefined
+        : 'Use only letters, digits, dot, dash and underscore.';
+    },
+  });
+  if (id === undefined) {
+    return;
+  }
+
+  const label = await vscode.window.showInputBox({
+    title: 'Add sandbox (3/6) — label (optional)',
+    prompt: 'Shown in the picker. Press Enter to skip and use the short name.',
+    placeHolder: 'My dev sandbox',
+  });
+  if (label === undefined) {
+    return;
+  }
+
+  const username = await vscode.window.showInputBox({
+    title: 'Add sandbox (4/6) — username (optional)',
+    prompt: 'Business Manager username. Press Enter to keep the suggestion.',
+    value: typeof session.dwJson.username === 'string' ? session.dwJson.username : '',
+  });
+  if (username === undefined) {
+    return;
+  }
+
+  // Deliberately not pre-filled. The code version is the developer's call, not a property of
+  // which sandbox you are pointed at, and silently changing it on a switch would be the same
+  // class of surprise this tool exists to prevent. Left blank, dw.json's code-version is never
+  // touched; set it only for an instance that genuinely needs a different one.
+  const codeVersion = await vscode.window.showInputBox({
+    title: 'Add sandbox (5/6) — code version (optional)',
+    prompt:
+      'Leave blank to keep whatever code version dw.json already has. ' +
+      'Set one only if this sandbox needs a different code version.',
+    placeHolder: 'usually leave blank',
+  });
+  if (codeVersion === undefined) {
+    return;
+  }
+
+  const protectedChoice = await vscode.window.showQuickPick(
+    [
+      { label: 'No', detail: 'Switch without confirmation', value: false },
+      {
+        label: 'Yes — protected',
+        detail: 'Ask for confirmation before switching here. Use for shared instances.',
+        value: true,
+      },
+    ],
+    { title: 'Add sandbox (6/6) — is this shared with other people?' },
+  );
+  if (protectedChoice === undefined) {
+    return;
+  }
+
+  const destination = await chooseListFile(session, 'Add sandbox — where should it be saved?');
+  if (destination === undefined) {
+    return;
+  }
+
+  try {
+    addSandbox(destination, {
+      id,
+      hostname,
+      ...(label === '' ? {} : { label }),
+      ...(username === '' ? {} : { username }),
+      ...(codeVersion === '' ? {} : { codeVersion }),
+      ...(protectedChoice.value ? { protected: true } : {}),
+    });
+    vscode.window.setStatusBarMessage(`$(check) Added ${label === '' ? id : label}`, 4000);
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
+  }
+}

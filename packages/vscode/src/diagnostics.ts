@@ -138,7 +138,7 @@ export async function buildReport(
 
   add('Target', redactHostname(session.hostname));
   add('Code ver.', session.codeVersion ?? '(not set in dw.json)');
-  add('Username', redactUsername(session.dwJson.username as string | undefined));
+  add('Username', redactUsername(session.dwJson.username));
   add(
     'Matched',
     session.active === undefined
@@ -147,7 +147,7 @@ export async function buildReport(
   );
 
   // Whether a credential exists, never what it is.
-  const username = session.active?.username ?? (session.dwJson.username as string | undefined);
+  const username = session.active?.username ?? (session.dwJson.username);
   if (typeof username === 'string' && username !== '' && session.hostname !== undefined) {
     const stored = await secrets.get(credentialAccount(username, session.hostname));
     add('Keychain', stored === undefined ? 'no stored password for this target' : 'password stored');

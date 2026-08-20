@@ -9,7 +9,7 @@
  * rather than silently returning undefined.
  */
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 
 export enum StatusBarAlignment {
   Left = 1,
@@ -339,11 +339,11 @@ export const workspace = {
 
   fs: {
     async readFile(uri: Uri): Promise<Uint8Array> {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       return require('fs').readFileSync(uri.fsPath);
     },
     async writeFile(uri: Uri, contents: Uint8Array): Promise<void> {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+       
       require('fs').writeFileSync(uri.fsPath, contents);
     },
   },

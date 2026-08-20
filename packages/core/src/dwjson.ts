@@ -61,7 +61,7 @@ export type LocateResult =
   | { kind: 'js-unwritable'; path: string }
   | { kind: 'none' };
 
-const BOM = '﻿';
+const BOM = '\uFEFF';
 
 /** Directories never worth walking when looking for a connection file. */
 const SKIP_DIRECTORIES = new Set([

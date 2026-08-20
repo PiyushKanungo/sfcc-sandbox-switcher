@@ -73,7 +73,7 @@ export class FileCredentialStore implements CredentialStore {
     }
 
     try {
-      const parsed: unknown = JSON.parse(text.replace(/^﻿/, ''));
+      const parsed: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
       return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
         ? (parsed as Record<string, unknown>)
         : {};

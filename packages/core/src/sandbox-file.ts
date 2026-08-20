@@ -41,7 +41,7 @@ function detectFormatting(text: string): FormattingOptions {
 /** Read a list file, or the text of an empty list when it does not exist yet. */
 function readListText(file: string): string {
   try {
-    return fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+    return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return EMPTY_LIST;
@@ -134,7 +134,7 @@ const EDITABLE_FIELDS: ReadonlyArray<keyof SandboxChanges> = [
 export function updateSandbox(file: string, id: string, changes: SandboxChanges): boolean {
   let text: string;
   try {
-    text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+    text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return false;
@@ -161,8 +161,13 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
     }
 
     // Normalise before storing, so the file always holds canonical hostnames.
-    const stored =
-      field === 'hostname' ? normalizeHostname(value as string) : value === null ? undefined : value;
+    // `null` means "clear this field", which jsonc-parser expresses as `undefined`.
+    let stored: string | boolean | undefined;
+    if (field === 'hostname') {
+      stored = normalizeHostname(value as string);
+    } else {
+      stored = value ?? undefined;
+    }
 
     const edits = modify(result, ['sandboxes', index, field], stored, { formattingOptions });
     result = applyEdits(result, edits);
@@ -180,7 +185,7 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
 export function removeSandbox(file: string, id: string): boolean {
   let text: string;
   try {
-    text = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+    text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return false;

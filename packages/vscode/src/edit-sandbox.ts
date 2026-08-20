@@ -10,20 +10,12 @@ import {
   type Sandbox,
   type SandboxChanges,
   normalizeHostname,
-  projectSandboxListPath,
   sandboxLabel,
   updateSandbox,
-  userSandboxListPath,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
-import { type Session, configuredUserListPath } from './session';
-
-/** Which file an entry lives in, so the edit is written back where it came from. */
-function fileFor(sandbox: Sandbox, session: Session & { kind: 'ready' }): string {
-  return sandbox.source === 'project'
-    ? projectSandboxListPath(session.projectDir)
-    : configuredUserListPath() ?? userSandboxListPath();
-}
+import { listFileFor } from './list-files';
+import type { Session } from './session';
 
 interface FieldItem extends vscode.QuickPickItem {
   field: keyof SandboxChanges;
@@ -134,7 +126,7 @@ async function askForValue(
 
   // Blank clears rather than storing an empty string, which nothing would want.
   const value = entered.trim() === '' ? null : entered;
-  return { [item.field]: value } as SandboxChanges;
+  return { [item.field]: value };
 }
 
 /**
@@ -188,7 +180,7 @@ export async function editSandboxEntry(
     return false;
   }
 
-  const file = fileFor(sandbox, session);
+  const file = listFileFor(sandbox, session);
   try {
     const updated = updateSandbox(file, sandbox.id, changes);
     if (!updated) {
