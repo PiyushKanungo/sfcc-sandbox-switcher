@@ -44,4 +44,6 @@ jobs:
           # Type-aware linting only; the runtime baseline is proven by the test matrix.
           node-version: '20'
       - run: npm install
+      # Runs a build first (see `prelint`): the type-aware rules need core's declaration
+      # output, and without it every cross-package symbol lints as an unresolved type.
       - run: npm run lint

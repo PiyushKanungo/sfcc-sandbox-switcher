@@ -13,6 +13,7 @@
   "scripts": {
     "build": "tsc -b && npm run build --workspace sfcc-sandbox-switcher",
     "typecheck": "tsc -b && tsc -p packages/core/tsconfig.spec.json && tsc -p packages/vscode/tsconfig.json",
+    "prelint": "npm run build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "clean": "tsc -b --clean",
