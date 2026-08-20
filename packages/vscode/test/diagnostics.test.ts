@@ -139,6 +139,23 @@ describe('the report leaks nothing', () => {
     expect(text).not.toContain(os.homedir());
   });
 
+  it('does not leak directory names, which are routinely the client name', async () => {
+    // A project folder called after the customer is the normal case in this domain, so a
+    // path is as identifying as a hostname. Only the filename may survive.
+    mock.resetMock();
+    const store = new SecretStorageCredentialStore(new mock.TestSecretStorage() as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acme-secret-client-'));
+    temporaryDirectories.push(dir);
+
+    const text = await buildReport(session(dir), store, '0.1.2');
+
+    expect(text).not.toContain('acme-secret-client');
+    expect(text).not.toContain(dir);
+    // The filename is kept, because that is what is actually useful when debugging.
+    expect(text).toContain('dw.json');
+    expect(text).toContain('sandboxes.json');
+  });
+
   it('still says enough to debug with', async () => {
     const text = await report();
 

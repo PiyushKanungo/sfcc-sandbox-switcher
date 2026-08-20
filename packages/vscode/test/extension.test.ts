@@ -395,6 +395,55 @@ describe('switching', () => {
   });
 });
 
+describe('the picker focuses where you already are', () => {
+  const sandboxes = [
+    { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+    { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+    { id: 'integration', hostname: 'efgh-003.dx.commercecloud.salesforce.com' },
+  ];
+
+  it('highlights the active sandbox, not the first one', async () => {
+    // Enter on an unchanged picker must not move you. The row VS Code highlights is the row
+    // Enter activates, so highlighting the first entry while you are on the third turns a
+    // glance at the list into a silent sandbox change.
+    makeWorkspace({
+      dwJson: DW_JSON.replace('abcd-001', 'efgh-003'),
+      sandboxes,
+    });
+    activateExtension();
+
+    responses.quickPickAccept.push(undefined); // dismiss without choosing
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const focused = mock.lastQuickPick?.activeItems?.[0] as { label?: string } | undefined;
+    expect(focused?.label).toContain('integration');
+  });
+
+  it('focuses what the user typed, not where they are', async () => {
+    // Once an address is typed, that is what they are aiming at.
+    makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const focused = mock.lastQuickPick?.activeItems?.[0] as { label?: string } | undefined;
+    expect(focused?.label).toContain('Switch to');
+  });
+
+  it('does not force focus when the active host is not in the list', async () => {
+    makeWorkspace({ dwJson: DW_JSON, sandboxes: [sandboxes[1]] });
+    activateExtension();
+
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const focused = mock.lastQuickPick?.activeItems?.[0] as { label?: string } | undefined;
+    expect(focused).toBeUndefined();
+  });
+});
+
 describe('editing a sandbox without opening the JSON (R5)', () => {
   const sandboxes = [
     {

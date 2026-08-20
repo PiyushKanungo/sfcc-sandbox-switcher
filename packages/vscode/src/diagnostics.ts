@@ -16,13 +16,13 @@ import {
   CONFIG_DIR_ENV_VAR,
   credentialAccount,
   projectSandboxListPath,
-  userSandboxListPath,
 } from '@dw-json-manager/core';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { personalListPath } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
-import type { Session } from './session';
+import { type Session, configuredUserListPath } from './session';
 
 /** On-demand sandboxes: `<realm>-<instance>.dx.commercecloud.salesforce.com`. */
 const ON_DEMAND = /^([a-z0-9]+)-([0-9]+)\.dx\.commercecloud\.salesforce\.com$/;
@@ -55,14 +55,21 @@ export function redactUsername(username: string | undefined): string {
   return username.includes('@') ? '<user>@<domain>' : '<user>';
 }
 
-/** Replace the home directory with `~`, so the report does not carry the user's name. */
+/**
+ * Reduce a path to its filename, keeping only whether it sits under the home directory.
+ *
+ * Directory names are as identifying as hostnames in this domain — a project folder is
+ * routinely the client's name — so the report keeps the filename, which is what anyone
+ * debugging actually needs, and drops everything above it. Anything less would make the
+ * promise at the top of the report false, and a safety claim that is only usually true is
+ * worse than no claim.
+ */
 function redactPath(filePath: string): string {
-  const home = os.homedir();
   const normalized = filePath.split(path.sep).join('/');
-  const normalizedHome = home.split(path.sep).join('/');
-  return normalized.startsWith(normalizedHome)
-    ? `~${normalized.slice(normalizedHome.length)}`
-    : normalized;
+  const home = os.homedir().split(path.sep).join('/');
+  const name = normalized.slice(normalized.lastIndexOf('/') + 1);
+
+  return normalized.startsWith(home) ? `~/…/${name}` : `…/${name}`;
 }
 
 /** Describe one sandbox without revealing which instance it is. */
@@ -168,8 +175,14 @@ export async function buildReport(
   }
 
   lines.push('');
+  // The personal list is reported from where it is actually read, not from the default —
+  // a report that names the wrong file sends whoever reads it looking in the wrong place.
   add('Lists', `project: ${redactPath(projectSandboxListPath(session.projectDir))}`);
-  add('', `user:    ${redactPath(userSandboxListPath())}`);
+  add(
+    '',
+    `user:    ${redactPath(personalListPath())}` +
+      (configuredUserListPath() === undefined ? '' : ' (custom location)'),
+  );
   add('Sandboxes', String(session.sandboxes.length));
 
   for (const sandbox of session.sandboxes) {

@@ -90,6 +90,7 @@ export async function pickTarget(
   const refresh = (value: string): void => {
     const items = configured();
     const typed = value.trim();
+    let adHocOffered = false;
 
     if (typed !== '') {
       let hostname: string | undefined;
@@ -107,11 +108,29 @@ export async function pickTarget(
           alwaysShow: true,
           target: { kind: 'ad-hoc', hostname },
         });
+        adHocOffered = true;
       }
     }
 
     items.push(addItem);
     picker.items = items;
+
+    // Which row is highlighted is which row Enter activates, so it is a safety decision
+    // rather than a cosmetic one.
+    if (adHocOffered) {
+      // They typed an address; that is what they are aiming at.
+      picker.activeItems = [items[0] as QuickPickSandboxItem];
+    } else if (typed === '') {
+      // Nothing typed: focus the sandbox already in use, so opening the picker to check
+      // where you are and pressing Enter changes nothing. Highlighting the first entry
+      // instead turns a glance at the list into a silent sandbox change — the exact
+      // failure this product exists to prevent.
+      const current = items.find((item) => item.sandbox?.hostname === session.hostname);
+      picker.activeItems = current === undefined ? [] : [current];
+    } else {
+      // A filter with no ad-hoc candidate: let the picker choose among what matches.
+      picker.activeItems = [];
+    }
   };
 
   refresh('');

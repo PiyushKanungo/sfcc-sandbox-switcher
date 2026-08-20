@@ -67,6 +67,9 @@ export interface StatusBarItem {
 /** The single status bar item the extension creates, exposed for assertions. */
 export let lastStatusBarItem: StatusBarItem | undefined;
 
+/** The most recent quick pick built with createQuickPick, for assertions about focus. */
+export let lastQuickPick: any;
+
 /** Queued answers for the next prompts, so a test can drive an interactive flow. */
 export const responses = {
   inputBox: [] as Array<string | undefined>,
@@ -94,6 +97,7 @@ export const shown = {
 
 export function resetMock(): void {
   lastStatusBarItem = undefined;
+  lastQuickPick = undefined;
   responses.inputBox.length = 0;
   responses.quickPick.length = 0;
   responses.warningMessage.length = 0;
@@ -151,19 +155,22 @@ export const window = {
   },
 
   createQuickPick<T>(): any {
+    // Recorded so tests can assert which row the picker focused.
     const handlers: {
       accept?: () => void;
       hide?: () => void;
       change?: (value: string) => void;
       itemButton?: (event: { button: unknown; item: T }) => void;
     } = {};
-    return {
+    const picker: any = {
       title: '',
       placeholder: '',
       matchOnDescription: false,
       matchOnDetail: false,
       items: [] as T[],
       selectedItems: [] as T[],
+      /** What the picker has focused — the row Enter would activate. */
+      activeItems: [] as T[],
       value: '',
       onDidAccept(handler: () => void) {
         handlers.accept = handler;
@@ -219,6 +226,8 @@ export const window = {
         /* nothing to release */
       },
     };
+    lastQuickPick = picker;
+    return picker;
   },
 
   async showInputBox(options?: { validateInput?: (value: string) => string | undefined }): Promise<string | undefined> {

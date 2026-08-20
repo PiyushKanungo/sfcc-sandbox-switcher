@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+**The picker now highlights the sandbox you are already on.** It used to highlight the first
+entry regardless, which meant opening the picker to check where you were and pressing Enter
+switched you somewhere else — the exact failure this extension exists to prevent. Typing an
+address still focuses that, since it is what you are aiming at.
+
+**Diagnostics no longer prints directory names.** The report promised that paths were
+redacted and only redacted the home directory, so a project folder — routinely named after a
+client — appeared in full. Only the filename survives now.
+
 ## 0.2.0
 
 **Edit a sandbox from the picker.** Every saved sandbox now carries a pencil button; clicking
