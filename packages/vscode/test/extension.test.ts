@@ -492,6 +492,49 @@ describe('editing a sandbox without opening the JSON (R5)', () => {
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 
+  it('is reachable from the pencil on a picker row, without re-asking which sandbox', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    // Click the pencil on the "My dev sandbox" row rather than selecting it.
+    responses.quickPickItemButton.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('My dev sandbox')),
+    );
+    // Straight to the field list — no "which one?" step.
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Code version'),
+    );
+    responses.inputBox.push('version-from-pencil');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const written = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<Record<string, unknown>>;
+    };
+    expect(written.sandboxes[0]?.['codeVersion']).toBe('version-from-pencil');
+  });
+
+  it('does not switch sandbox when the pencil is used', async () => {
+    // Clicking edit must not also repoint dw.json at that sandbox.
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPickItemButton.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('My dev sandbox')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Label'),
+    );
+    responses.inputBox.push('Renamed');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    // dw.json still points where it did.
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
+      '"hostname": "abcd-001.dx.commercecloud.salesforce.com"',
+    );
+  });
+
   it('says so when there is nothing to edit', async () => {
     makeWorkspace({ dwJson: DW_JSON });
     activateExtension();

@@ -92,7 +92,7 @@ Project list: `sandboxes.json` next to `dw.json`, committed. Personal list:
 |---|---|
 | **SFCC Sandbox: Switch Sandbox** | Open the picker (also the status bar click action) |
 | **SFCC Sandbox: Add Sandbox** | Save a new sandbox, choosing where the list is kept |
-| **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox |
+| **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |

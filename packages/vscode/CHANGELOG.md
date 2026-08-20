@@ -2,9 +2,13 @@
 
 ## 0.2.0
 
-**New: `SFCC Sandbox: Edit Sandbox`.** Change one field of a saved sandbox — its address, code
-version, username, label, or whether it is protected — without opening the JSON. Leaving a
-value blank clears the field, so a code version can be removed once set.
+**Edit a sandbox from the picker.** Every saved sandbox now carries a pencil button; clicking
+it goes straight to that entry's fields instead of switching to it. Also available as
+`SFCC Sandbox: Edit Sandbox` from the command palette.
+
+Change one field at a time — address, code version, username, label, or whether it is
+protected — without opening the JSON. Leaving a value blank clears the field, so a code
+version can be removed once set.
 
 **Keep your sandbox list wherever you like.** The save prompt now offers *Choose a location…*
 alongside the project and personal options, and remembers where you put it in the

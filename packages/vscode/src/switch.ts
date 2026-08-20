@@ -26,17 +26,34 @@ export type SwitchTarget =
 interface QuickPickSandboxItem extends vscode.QuickPickItem {
   target?: SwitchTarget;
   action?: 'add';
+  /** Set on rows representing a saved sandbox, so the edit button knows what it belongs to. */
+  sandbox?: Sandbox;
 }
 
+/** What the user asked for. Editing is reachable without leaving the picker. */
+export type PickerResult =
+  | { kind: 'switch'; target: SwitchTarget }
+  | { kind: 'add' }
+  | { kind: 'edit'; sandbox: Sandbox };
+
+/** Pencil shown at the right of each saved sandbox row. */
+const EDIT_BUTTON: vscode.QuickInputButton = {
+  iconPath: new vscode.ThemeIcon('edit'),
+  tooltip: 'Edit this sandbox',
+};
+
 /**
- * Show the sandbox picker (R2, R4).
+ * Show the sandbox picker (R2, R4, R5).
  *
  * Free text is offered as a target the moment it could be one, so pasting a hostname or
  * typing a bare `abcd-002` is a first-class way to switch, not a fallback.
+ *
+ * Each saved entry carries a pencil button, because the moment you notice a sandbox needs
+ * correcting is the moment you are looking at it in this list.
  */
 export async function pickTarget(
   session: Session & { kind: 'ready' },
-): Promise<SwitchTarget | 'add' | undefined> {
+): Promise<PickerResult | undefined> {
   const picker = vscode.window.createQuickPick<QuickPickSandboxItem>();
   picker.title = 'Switch SFCC sandbox';
   picker.placeholder = 'Choose a sandbox, or type a hostname or sandbox id';
@@ -58,6 +75,8 @@ export async function pickTarget(
           .filter((part) => part !== undefined && part !== '')
           .join(' · '),
         target: { kind: 'sandbox', sandbox },
+        sandbox,
+        buttons: [EDIT_BUTTON],
       };
     });
 
@@ -99,12 +118,27 @@ export async function pickTarget(
   picker.onDidChangeValue(refresh);
 
   try {
-    return await new Promise<SwitchTarget | 'add' | undefined>((resolve) => {
+    return await new Promise<PickerResult | undefined>((resolve) => {
       picker.onDidAccept(() => {
         const selected = picker.selectedItems[0];
-        resolve(selected?.action === 'add' ? 'add' : selected?.target);
+        if (selected?.action === 'add') {
+          resolve({ kind: 'add' });
+        } else if (selected?.target !== undefined) {
+          resolve({ kind: 'switch', target: selected.target });
+        } else {
+          resolve(undefined);
+        }
         picker.hide();
       });
+
+      picker.onDidTriggerItemButton((event) => {
+        const sandbox = (event.item as QuickPickSandboxItem).sandbox;
+        if (sandbox !== undefined) {
+          resolve({ kind: 'edit', sandbox });
+          picker.hide();
+        }
+      });
+
       picker.onDidHide(() => resolve(undefined));
       picker.show();
     });

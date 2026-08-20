@@ -20,6 +20,14 @@ export class ThemeColor {
   constructor(public readonly id: string) {}
 }
 
+/** Codicon reference, used for the edit button on picker rows. */
+export class ThemeIcon {
+  constructor(
+    public readonly id: string,
+    public readonly color?: ThemeColor,
+  ) {}
+}
+
 export class MarkdownString {
   supportThemeIcons = false;
   constructor(public value = '') {}
@@ -67,6 +75,11 @@ export const responses = {
   quickPickAccept: [] as Array<unknown>,
   /** Text "typed" into the next quick pick before a selection is made, for free-text flows. */
   quickPickTyped: [] as Array<string>,
+  /**
+   * Click an item's button instead of selecting the item — how the pencil is reached.
+   * The function receives the picker's items and returns the one whose button to press.
+   */
+  quickPickItemButton: [] as Array<unknown>,
 };
 
 /** Everything shown to the user, so tests can assert on it — including that secrets are absent. */
@@ -85,6 +98,8 @@ export function resetMock(): void {
   responses.quickPick.length = 0;
   responses.warningMessage.length = 0;
   responses.quickPickAccept.length = 0;
+  responses.quickPickTyped.length = 0;
+  responses.quickPickItemButton.length = 0;
   shown.information.length = 0;
   shown.warnings.length = 0;
   shown.errors.length = 0;
@@ -136,7 +151,12 @@ export const window = {
   },
 
   createQuickPick<T>(): any {
-    const handlers: { accept?: () => void; hide?: () => void; change?: (value: string) => void } = {};
+    const handlers: {
+      accept?: () => void;
+      hide?: () => void;
+      change?: (value: string) => void;
+      itemButton?: (event: { button: unknown; item: T }) => void;
+    } = {};
     return {
       title: '',
       placeholder: '',
@@ -154,6 +174,9 @@ export const window = {
       onDidChangeValue(handler: (value: string) => void) {
         handlers.change = handler;
       },
+      onDidTriggerItemButton(handler: (event: { button: unknown; item: T }) => void) {
+        handlers.itemButton = handler;
+      },
       show() {
         // Replay any typing first, so the extension rebuilds its item list exactly as it
         // would for a real user before they pick something.
@@ -161,6 +184,21 @@ export const window = {
         if (typed !== undefined) {
           this.value = typed;
           handlers.change?.(typed);
+        }
+
+        // A queued button click takes priority: the user clicked the pencil rather than
+        // selecting the row.
+        const buttonChooser = responses.quickPickItemButton.shift() as
+          | ((items: T[]) => T | undefined)
+          | undefined;
+        if (buttonChooser !== undefined) {
+          const item = buttonChooser(this.items);
+          if (item !== undefined) {
+            handlers.itemButton?.({ button: { tooltip: 'Edit this sandbox' }, item });
+            return;
+          }
+          handlers.hide?.();
+          return;
         }
 
         // Then resolve with whatever the test queued, mimicking a user choosing.

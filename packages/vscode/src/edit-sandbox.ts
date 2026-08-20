@@ -161,7 +161,21 @@ export async function editSandbox(session: Session & { kind: 'ready' }): Promise
     return false;
   }
 
-  const sandbox = pickedSandbox.sandbox;
+  return editSandboxEntry(pickedSandbox.sandbox, session);
+}
+
+/**
+ * Edit one already-chosen sandbox.
+ *
+ * Split out so the pencil button on a picker row can go straight to the fields — having
+ * clicked a specific entry, being asked which entry you meant would be daft.
+ *
+ * @returns true when something was written.
+ */
+export async function editSandboxEntry(
+  sandbox: Sandbox,
+  session: Session & { kind: 'ready' },
+): Promise<boolean> {
   const pickedField = await vscode.window.showQuickPick(fieldItems(sandbox), {
     title: `Edit ${sandboxLabel(sandbox)} — which field?`,
   });

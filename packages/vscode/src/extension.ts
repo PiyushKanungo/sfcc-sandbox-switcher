@@ -18,7 +18,7 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { showDiagnostics } from './diagnostics';
-import { editSandbox } from './edit-sandbox';
+import { editSandbox, editSandboxEntry } from './edit-sandbox';
 import { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, configuredUserListPath, readSession } from './session';
 import { StatusBar } from './status-bar';
@@ -109,14 +109,20 @@ export function activate(context: vscode.ExtensionContext): void {
       if (choice === undefined) {
         return;
       }
-      if (choice === 'add') {
+      if (choice.kind === 'add') {
         await runAddSandbox(ready);
+        refresh();
+        return;
+      }
+      if (choice.kind === 'edit') {
+        // Straight to the fields — they clicked the pencil on a specific row.
+        await editSandboxEntry(choice.sandbox, ready);
         refresh();
         return;
       }
 
       try {
-        const target = await switchTo(choice, ready, secrets);
+        const target = await switchTo(choice.target, ready, secrets);
         if (target !== undefined) {
           vscode.window.setStatusBarMessage(`$(check) Switched to ${target}`, 4000);
         }
