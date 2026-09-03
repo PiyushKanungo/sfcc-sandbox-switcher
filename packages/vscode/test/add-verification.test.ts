@@ -1,0 +1,161 @@
+/**
+ * Adding a sandbox reports honestly, and never switches.
+ *
+ * These exist because of a report that could not be reproduced: a developer completed the add
+ * flow and ended up switched to the new sandbox, with the sandbox itself missing from the
+ * list. Both halves of that are covered here — adding must never repoint the workspace, and a
+ * write that does not show up in the list must say so instead of flashing "Added".
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { activate } from '../src/extension';
+import {
+  TestSecretStorage,
+  registeredCommands,
+  resetMock,
+  responses,
+  setWorkspaceFolder,
+  shown,
+} from './vscode-mock';
+import * as mock from './vscode-mock';
+
+const DW_JSON = [
+  '{',
+  '  "hostname": "abcd-001.dx.commercecloud.salesforce.com",',
+  '  "username": "first.last@example.com",',
+  '  "password": "placeholder",',
+  '  "code-version": "version1"',
+  '}',
+  '',
+].join('\n');
+
+const temporaryDirectories: string[] = [];
+
+function makeWorkspace(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-add-'));
+  temporaryDirectories.push(dir);
+  fs.writeFileSync(path.join(dir, 'dw.json'), DW_JSON);
+  fs.writeFileSync(
+    path.join(dir, 'sandboxes.json'),
+    JSON.stringify(
+      { sandboxes: [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }] },
+      null,
+      2,
+    ),
+  );
+  setWorkspaceFolder(dir);
+  return dir;
+}
+
+function activateExtension(): TestSecretStorage {
+  const secrets = new TestSecretStorage();
+  activate({ secrets, subscriptions: [] } as never);
+  return secrets;
+}
+
+/** Answer every prompt in the add chain, saving to the project list. */
+function completeAddFlow(id = 'qa2', hostname = 'efgh-009'): void {
+  responses.inputBox.push(hostname, id, '', 'first.last@example.com', '');
+  responses.quickPick.push((items: Array<{ label: string }>) => items[0]); // not protected
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes('This project')),
+  );
+}
+
+beforeEach(() => {
+  resetMock();
+  registeredCommands.clear();
+  mock.state.configuration = {};
+});
+
+afterAll(() => {
+  for (const dir of temporaryDirectories) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('adding a sandbox', () => {
+  it('adds it to the list', async () => {
+    const dir = makeWorkspace();
+    activateExtension();
+
+    completeAddFlow();
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string }>;
+    };
+    expect(list.sandboxes.map((entry) => entry.id)).toEqual(['dev', 'qa2']);
+  });
+
+  it('does not switch to it', async () => {
+    // Saving an entry and repointing the workspace are separate decisions. Doing the second
+    // because the user asked for the first would move their uploads without being asked.
+    const dir = makeWorkspace();
+    activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+
+    completeAddFlow();
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
+  });
+
+  it('asks for no password, since nothing is being connected to', async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+
+    completeAddFlow();
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    expect(secrets.secrets.size).toBe(0);
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('"password": "placeholder"');
+  });
+
+  it('confirms quietly when the entry reads back', async () => {
+    makeWorkspace();
+    activateExtension();
+
+    completeAddFlow();
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    expect(shown.statusMessages.join(' ')).toContain('Added');
+    expect(shown.warnings).toEqual([]);
+  });
+});
+
+describe('when a saved entry does not appear in the list', () => {
+  it('says so, naming the file, instead of reporting success', async () => {
+    // The unreproducible report: the entry was written, and then was not in the list.
+    // Simulated here by a settings write that does not take effect — the list is saved to a
+    // chosen location, but the location is never recorded, so the loader keeps reading the
+    // default and the entry is invisible. A managed machine can refuse a settings write for
+    // exactly this kind of reason.
+    makeWorkspace();
+    activateExtension();
+
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-elsewhere-'));
+    temporaryDirectories.push(elsewhere);
+    mock.state.saveDialogResult = path.join(elsewhere, 'my-sandboxes.json');
+    mock.state.configurationUpdatesPersist = false;
+
+    responses.inputBox.push('efgh-009', 'ghost', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Choose a location')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    // It really was written.
+    expect(fs.existsSync(path.join(elsewhere, 'my-sandboxes.json'))).toBe(true);
+
+    // And the user is told it will not be seen, rather than told it worked.
+    const warning = shown.warnings.join(' ');
+    expect(warning).toContain('does not appear in your sandbox list');
+    expect(warning).toContain('my-sandboxes.json');
+    expect(shown.statusMessages.join(' ')).not.toContain('Added');
+  });
+});

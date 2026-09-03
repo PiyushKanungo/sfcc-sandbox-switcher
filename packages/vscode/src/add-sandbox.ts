@@ -5,10 +5,10 @@
  * indication and an unnumbered chain of six boxes feels like it will never end.
  */
 
-import { addSandbox, normalizeHostname } from '@dw-json-manager/core';
+import { addSandbox, loadSandboxes, normalizeHostname } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { chooseListFile } from './list-files';
-import type { Session } from './session';
+import { type Session, configuredUserListPath } from './session';
 
 /** On-demand hosts carry a sensible default short name in their first label. */
 const ON_DEMAND_PREFIX = /^([a-z0-9]+-[0-9]+)\./;
@@ -149,8 +149,54 @@ export async function runAddSandbox(
       ...(codeVersion === '' ? {} : { codeVersion }),
       ...(protectedChoice.value ? { protected: true } : {}),
     });
-    vscode.window.setStatusBarMessage(`$(check) Added ${label === '' ? id : label}`, 4000);
+
+    confirmSaved(id, label === '' ? id : label, destination, session);
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
   }
+}
+
+/**
+ * Read the entry back through the loader the picker uses, and say where it went.
+ *
+ * A write can succeed into a file the list is not read from — a stale configured location, a
+ * project directory that is not the one the workspace resolved — and the only symptom is an
+ * entry that does not appear, with nothing on screen to explain it. The old confirmation was a
+ * four-second status flash naming neither the file nor the outcome, which left a developer who
+ * hit this with nothing to go on.
+ *
+ * So the file is read back the way it will be read in anger. Anything other than "it is there"
+ * is reported as a problem, with the path, rather than as success.
+ */
+function confirmSaved(
+  id: string,
+  displayName: string,
+  destination: string,
+  session: Session & { kind: 'ready' },
+): void {
+  const userListPath = configuredUserListPath();
+  const reloaded = loadSandboxes({
+    projectDir: session.projectDir,
+    ...(userListPath === undefined ? {} : { userListPath }),
+  });
+
+  if (reloaded.sandboxes.some((sandbox) => sandbox.id === id)) {
+    vscode.window.setStatusBarMessage(`$(check) Added ${displayName}`, 4000);
+    return;
+  }
+
+  void vscode.window
+    .showWarningMessage(
+      `"${displayName}" was written to ${destination} but does not appear in your sandbox list. ` +
+        'The list may be being read from somewhere else.',
+      'Open the file',
+      'Show diagnostics',
+    )
+    .then(async (choice) => {
+      if (choice === 'Open the file') {
+        await vscode.window.showTextDocument(vscode.Uri.file(destination));
+      } else if (choice === 'Show diagnostics') {
+        await vscode.commands.executeCommand('sfccSandboxSwitcher.showDiagnostics');
+      }
+    });
 }

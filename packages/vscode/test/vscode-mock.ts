@@ -16,6 +16,13 @@ export enum StatusBarAlignment {
   Right = 2,
 }
 
+/** Where a settings write is applied. */
+export enum ConfigurationTarget {
+  Global = 1,
+  Workspace = 2,
+  WorkspaceFolder = 3,
+}
+
 export class ThemeColor {
   constructor(public readonly id: string) {}
 }
@@ -118,15 +125,23 @@ export function resetMock(): void {
   shown.inputBoxTitles.length = 0;
   state.workspaceFolders = undefined;
   state.configuration = {};
+  state.configurationUpdatesPersist = true;
+  state.saveDialogResult = undefined;
 }
 
 /** Test-controlled workspace state. */
 export const state: {
   workspaceFolders: Array<{ uri: Uri; name: string; index: number }> | undefined;
   configuration: Record<string, unknown>;
+  /** Set false to simulate a settings write that does not take effect. */
+  configurationUpdatesPersist: boolean;
+  /** Path the next save dialog returns, or undefined for a dismissed dialog. */
+  saveDialogResult: string | undefined;
 } = {
   workspaceFolders: undefined,
   configuration: {},
+  configurationUpdatesPersist: true,
+  saveDialogResult: undefined,
 };
 
 /** Set the (single) workspace folder the extension should see. */
@@ -270,6 +285,10 @@ export const window = {
     return undefined;
   },
 
+  async showSaveDialog(_options?: unknown): Promise<Uri | undefined> {
+    return state.saveDialogResult === undefined ? undefined : Uri.file(state.saveDialogResult);
+  },
+
   async showInformationMessage(message: string, ...actions: string[]): Promise<string | undefined> {
     shown.information.push(message);
     // Only messages that offer actions can be answered; the rest are notifications.
@@ -338,6 +357,13 @@ export const workspace = {
     return {
       get<T>(key: string): T | undefined {
         return state.configuration[`${section}.${key}`] as T | undefined;
+      },
+      async update(key: string, value: unknown): Promise<void> {
+        // A settings write can fail or be overridden by policy on a managed machine, which is
+        // how a list ends up written somewhere the loader never reads.
+        if (state.configurationUpdatesPersist) {
+          state.configuration[`${section}.${key}`] = value;
+        }
       },
     };
   },
