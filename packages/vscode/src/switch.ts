@@ -30,16 +30,43 @@ interface QuickPickSandboxItem extends vscode.QuickPickItem {
   sandbox?: Sandbox;
 }
 
-/** What the user asked for. Adding and editing are reachable without leaving the picker. */
+/**
+ * What the user asked for.
+ *
+ * The picker is the only surface most people will ever use, so everything reachable from it
+ * is reachable without knowing the command palette exists — through row buttons rather than
+ * extra rows, which would lengthen the list for everyone to serve the occasional case.
+ */
 export type PickerResult =
   | { kind: 'switch'; target: SwitchTarget }
   | { kind: 'add' }
-  | { kind: 'edit'; sandbox: Sandbox };
+  | { kind: 'edit'; sandbox: Sandbox }
+  /** The row's overflow menu: actions that apply to one sandbox. */
+  | { kind: 'actions'; sandbox: Sandbox }
+  /** The title-bar key: the one action that is not about a single sandbox. */
+  | { kind: 'passwords' };
 
-/** Pencil shown at the right of each saved sandbox row. */
+/** Pencil on each row: the common case, one click away. */
 const EDIT_BUTTON: vscode.QuickInputButton = {
   iconPath: new vscode.ThemeIcon('edit'),
   tooltip: 'Edit this sandbox',
+};
+
+/** Everything else you can do to one sandbox, behind an overflow rather than more rows. */
+const ACTIONS_BUTTON: vscode.QuickInputButton = {
+  iconPath: new vscode.ThemeIcon('ellipsis'),
+  tooltip: 'More actions for this sandbox',
+};
+
+/**
+ * Password rotation, in the title bar rather than on a row.
+ *
+ * It is the only action here that is not about one sandbox — a Business Manager password
+ * usually covers several — so putting it on a row would misrepresent what it does.
+ */
+const PASSWORDS_BUTTON: vscode.QuickInputButton = {
+  iconPath: new vscode.ThemeIcon('key'),
+  tooltip: 'Update a Business Manager password',
 };
 
 /**
@@ -59,6 +86,7 @@ export async function pickTarget(
   picker.placeholder = 'Choose a sandbox, or type a hostname or sandbox id';
   picker.matchOnDescription = true;
   picker.matchOnDetail = true;
+  picker.buttons = [PASSWORDS_BUTTON];
 
   const configured = (): QuickPickSandboxItem[] =>
     session.sandboxes.map((sandbox) => {
@@ -76,7 +104,7 @@ export async function pickTarget(
           .join(' · '),
         target: { kind: 'sandbox', sandbox },
         sandbox,
-        buttons: [EDIT_BUTTON],
+        buttons: [EDIT_BUTTON, ACTIONS_BUTTON],
       };
     });
 
@@ -151,11 +179,21 @@ export async function pickTarget(
       });
 
       picker.onDidTriggerItemButton((event) => {
-        const sandbox = (event.item).sandbox;
-        if (sandbox !== undefined) {
-          resolve({ kind: 'edit', sandbox });
-          picker.hide();
+        const sandbox = event.item.sandbox;
+        if (sandbox === undefined) {
+          return;
         }
+        resolve(
+          event.button === ACTIONS_BUTTON
+            ? { kind: 'actions', sandbox }
+            : { kind: 'edit', sandbox },
+        );
+        picker.hide();
+      });
+
+      picker.onDidTriggerButton(() => {
+        resolve({ kind: 'passwords' });
+        picker.hide();
       });
 
       picker.onDidHide(() => resolve(undefined));

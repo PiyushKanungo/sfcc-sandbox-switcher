@@ -90,6 +90,8 @@ export const responses = {
    * The function receives the picker's items and returns the one whose button to press.
    */
   quickPickItemButton: [] as Array<unknown>,
+  /** Set true to press the picker's title-bar button instead of choosing a row. */
+  quickPickTitleButton: [] as Array<boolean>,
   /** Which action button to press on the next information message that offers any. */
   informationMessage: [] as Array<string | undefined>,
 };
@@ -115,6 +117,7 @@ export function resetMock(): void {
   responses.quickPickAccept.length = 0;
   responses.quickPickTyped.length = 0;
   responses.quickPickItemButton.length = 0;
+  responses.quickPickTitleButton.length = 0;
   responses.informationMessage.length = 0;
   shown.information.length = 0;
   shown.warnings.length = 0;
@@ -182,6 +185,7 @@ export const window = {
       hide?: () => void;
       change?: (value: string) => void;
       itemButton?: (event: { button: unknown; item: T }) => void;
+      titleButton?: (button: unknown) => void;
     } = {};
     const picker: any = {
       title: '',
@@ -190,6 +194,7 @@ export const window = {
       matchOnDetail: false,
       items: [] as T[],
       selectedItems: [] as T[],
+      buttons: [] as unknown[],
       /** What the picker has focused — the row Enter would activate. */
       activeItems: [] as T[],
       value: '',
@@ -205,6 +210,9 @@ export const window = {
       onDidTriggerItemButton(handler: (event: { button: unknown; item: T }) => void) {
         handlers.itemButton = handler;
       },
+      onDidTriggerButton(handler: (button: unknown) => void) {
+        handlers.titleButton = handler;
+      },
       show() {
         // Replay any typing first, so the extension rebuilds its item list exactly as it
         // would for a real user before they pick something.
@@ -217,15 +225,26 @@ export const window = {
         // A queued button click takes priority: the user clicked the pencil rather than
         // selecting the row.
         const buttonChooser = responses.quickPickItemButton.shift() as
-          | ((items: T[]) => T | undefined)
+          | ((items: T[]) => { item: T; button?: unknown } | T | undefined)
           | undefined;
         if (buttonChooser !== undefined) {
-          const item = buttonChooser(this.items);
-          if (item !== undefined) {
-            handlers.itemButton?.({ button: { tooltip: 'Edit this sandbox' }, item });
+          const chosen = buttonChooser(this.items) as
+            | { item?: T; button?: unknown }
+            | undefined;
+          if (chosen !== undefined) {
+            // A test may name the button; otherwise the first one on the row is pressed.
+            const item = (chosen.item ?? chosen) as T & { buttons?: unknown[] };
+            const button = chosen.button ?? item.buttons?.[0];
+            handlers.itemButton?.({ button, item });
             return;
           }
           handlers.hide?.();
+          return;
+        }
+
+        // A queued title-bar button click, for actions that are not about one row.
+        if (responses.quickPickTitleButton.shift() === true) {
+          handlers.titleButton?.({});
           return;
         }
 

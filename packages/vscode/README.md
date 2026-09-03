@@ -86,6 +86,19 @@ The extension ships with an empty list and no bundled hostnames.
 Project list: `sandboxes.json` next to `dw.json`, committed. Personal list:
 `~/.dw-json-manager/sandboxes.json`. Project entries win on id collision.
 
+## Finding things
+
+Almost everything lives in the sandbox picker — click the status bar indicator.
+
+- **A row** switches to that sandbox.
+- **The pencil** on a row edits it.
+- **The `⋯`** on a row opens the rest: Open Business Manager, forget its stored password,
+  remove it from your list.
+- **The key** in the picker's title bar updates a Business Manager password.
+
+Everything is also in the command palette (`Ctrl+Shift+P`, type `SFCC`), which is the only
+place **Show Diagnostics** lives.
+
 ## Commands
 
 | Command | What it does |

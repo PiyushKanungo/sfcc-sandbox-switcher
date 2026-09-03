@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+**Everything is reachable from the picker.** Five of the eight commands existed only in the
+command palette, which is a fine place for someone who knows to look and an invisible one for
+a developer handed this extension by a colleague — including the password update they will
+need the first time their Business Manager account expires.
+
+Each sandbox row now carries a `⋯` next to the pencil, holding the actions that belong to that
+one sandbox: open its Business Manager, forget its stored password, remove it from the list.
+The picker's title bar carries a key for updating a password, which sits apart because it
+usually covers several instances at once rather than one.
+
+No rows were added to the list to do this. Show Diagnostics stays in the palette.
+
 ## 0.3.0
 
 **New: `SFCC Sandbox: Update Password`.** Business Manager passwords usually expire on a

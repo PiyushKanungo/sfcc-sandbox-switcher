@@ -12,6 +12,7 @@ import { runAddSandbox } from './add-sandbox';
 import { showDiagnostics } from './diagnostics';
 import { editSandbox, editSandboxEntry } from './edit-sandbox';
 import { runRemoveSandbox } from './remove-sandbox';
+import { showSandboxActions } from './sandbox-actions';
 import { updatePassword } from './update-password';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
@@ -66,6 +67,21 @@ async function runSwitch(context: CommandContext): Promise<void> {
     // Straight to the fields — they clicked the pencil on a specific row.
     await editSandboxEntry(choice.sandbox, ready);
     context.refresh();
+    return;
+  }
+
+  if (choice.kind === 'actions') {
+    const outcome = await showSandboxActions(choice.sandbox, ready, context.secrets);
+    if (outcome.changed) {
+      context.refresh();
+    }
+    return;
+  }
+
+  if (choice.kind === 'passwords') {
+    if (await updatePassword(ready, context.secrets)) {
+      context.refresh();
+    }
     return;
   }
 
