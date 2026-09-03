@@ -395,6 +395,109 @@ describe('switching', () => {
   });
 });
 
+describe('switching to an address you typed', () => {
+  const sandboxes = [
+    {
+      id: 'dev',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      username: 'first.last@example.com',
+    },
+  ];
+
+  /** Type an address, accept the ad-hoc row, supply the password. */
+  function switchToTyped(host: string): void {
+    responses.quickPickTyped.push(host);
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Switch to')),
+    );
+  }
+
+  it('offers to save it afterwards', async () => {
+    // Typing an address is a supported way to switch, but it used to be a dead end: the
+    // sandbox you just proved you use was still missing from your list.
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    switchToTyped('wxyz-009');
+    responses.inputBox.push('typed-password');
+    mock.responses.informationMessage.push('Save it');
+    // The add flow, seeded with the address and username it already knows.
+    responses.inputBox.push('wxyz', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]); // not protected
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string; hostname: string }>;
+    };
+    expect(list.sandboxes.map((entry) => entry.hostname)).toContain(
+      'wxyz-009.dx.commercecloud.salesforce.com',
+    );
+  });
+
+  it('does not ask again for the address it already knows', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    switchToTyped('wxyz-009');
+    responses.inputBox.push('typed-password');
+    mock.responses.informationMessage.push('Save it');
+    responses.inputBox.push('wxyz', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    // Every queued answer was consumed: an extra address prompt would have eaten one and
+    // left the flow misaligned.
+    expect(responses.inputBox).toHaveLength(0);
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string }>;
+    };
+    expect(list.sandboxes.map((entry) => entry.id)).toContain('wxyz');
+  });
+
+  it('saves nothing when the offer is declined', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    switchToTyped('wxyz-009');
+    responses.inputBox.push('typed-password');
+    mock.responses.informationMessage.push('Not now');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string }>;
+    };
+    expect(list.sandboxes).toHaveLength(1);
+    // The switch itself still happened.
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('wxyz-009');
+  });
+
+  it('does not offer for a sandbox already in the list', async () => {
+    makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    const { secrets } = activateExtension();
+    secrets.secrets.set(
+      'dw-json-manager:first.last@example.com@abcd-001.dx.commercecloud.salesforce.com',
+      'stored',
+    );
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('dev')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(shown.information.join(' ')).not.toContain('not in your sandbox list');
+  });
+});
+
 describe('the picker focuses where you already are', () => {
   const sandboxes = [
     { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security issue
+    url: https://github.com/PiyushKanungo/sfcc-sandbox-switcher/security/advisories/new
+    about: Report privately instead of opening an issue. See SECURITY.md.

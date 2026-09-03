@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest something this should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: >
+        Describe the situation rather than the solution. Most good changes to this extension
+        came from someone describing a moment that went wrong, not from a feature idea.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: Optional — a rough idea is fine.
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      description: >
+        This extension manages the connection target in `dw.json` and nothing else. Uploading,
+        debugging and log tailing belong to Prophet Debugger.
+      options:
+        - label: This is about choosing or seeing the active sandbox, not about uploading code.

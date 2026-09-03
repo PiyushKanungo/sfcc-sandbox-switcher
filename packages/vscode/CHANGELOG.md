@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0
+
+**New: `SFCC Sandbox: Update Password`.** Business Manager passwords usually expire on a
+schedule, and most teams use one account across every sandbox — so rotating it meant switching
+to each instance in turn and retyping the same password. Now it is one prompt, with the option
+to apply it to every sandbox filed under that username. The instance you are currently on gets
+`dw.json` updated too, so uploads keep working immediately.
+
+**Switching to an address you typed now offers to save it.** Typing a hostname to switch was a
+dead end: the sandbox you had just proved you use was still missing from your list, and adding
+it meant retyping everything through Add Sandbox. The offer is declinable, since a one-off
+switch to somebody else's instance should not quietly accumulate in your list.
+
+**A password is no longer stored before the switch it was typed for.** Entering a password and
+then abandoning the switch used to leave a credential in your keychain for an instance you
+never used. Nothing is stored until the switch has actually been written.
+
+**Removing a sandbox offers to forget its stored password.** A credential outliving its entry
+is a secret nothing will ever remind you about.
+
 ## 0.2.1
 
 **The picker now highlights the sandbox you are already on.** It used to highlight the first

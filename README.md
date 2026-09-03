@@ -1,5 +1,10 @@
 # SFCC Sandbox Switcher
 
+[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/piyushkanungo.sfcc-sandbox-switcher?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/piyushkanungo.sfcc-sandbox-switcher)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
+[![CI](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/actions/workflows/ci.yml/badge.svg)](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Make the SFCC sandbox you are pointed at **impossible to forget** — and trivial to change.
 
 SFCC developers work against several sandboxes, but `dw.json` holds exactly one. Everyone
@@ -51,6 +56,8 @@ does them well. This works alongside it.
 | `packages/core` | `dw.json` handling, sandbox list resolution, credential abstraction |
 | `schemas/` | JSON Schema for `sandboxes.json` |
 | `docs/PRD.md` | Product requirements |
+| `CONTRIBUTING.md` | How to build, and the rules that matter more than the tests |
+| `SECURITY.md` | How credentials are handled, and how to report a problem |
 
 A companion CLI is described in the PRD but is **not built yet**; only the two packages above
 exist today.

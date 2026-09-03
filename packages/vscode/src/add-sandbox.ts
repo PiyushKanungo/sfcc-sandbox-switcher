@@ -13,9 +13,25 @@ import type { Session } from './session';
 /** On-demand hosts carry a sensible default short name in their first label. */
 const ON_DEMAND_PREFIX = /^([a-z0-9]+-[0-9]+)\./;
 
-/** Collect the details for a new sandbox and save it to the chosen list. */
-export async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
-  const hostnameInput = await vscode.window.showInputBox({
+/** Values already known, so the user is not asked for them again. */
+export interface AddSandboxSeed {
+  hostname?: string;
+  username?: string;
+}
+
+/**
+ * Collect the details for a new sandbox and save it to the chosen list.
+ *
+ * A seed lets the caller skip what it already knows — after switching to a typed address,
+ * asking for that address again would be asking the user to repeat themselves.
+ */
+export async function runAddSandbox(
+  session: Session & { kind: 'ready' },
+  seed: AddSandboxSeed = {},
+): Promise<void> {
+  const hostnameInput =
+    seed.hostname ??
+    (await vscode.window.showInputBox({
     title: 'Add sandbox (1/6) — address',
     prompt:
       'The sandbox address, e.g. "dev-example.demandware.net". ' +
@@ -33,7 +49,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
         return (error as Error).message;
       }
     },
-  });
+    }));
   if (hostnameInput === undefined) {
     return;
   }
@@ -68,10 +84,12 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     return;
   }
 
+  const suggestedUsername =
+    seed.username ?? (typeof session.dwJson.username === 'string' ? session.dwJson.username : '');
   const username = await vscode.window.showInputBox({
     title: 'Add sandbox (4/6) — username (optional)',
     prompt: 'Business Manager username. Press Enter to keep the suggestion.',
-    value: typeof session.dwJson.username === 'string' ? session.dwJson.username : '',
+    value: suggestedUsername,
   });
   if (username === undefined) {
     return;

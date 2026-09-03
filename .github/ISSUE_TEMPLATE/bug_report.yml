@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Before you paste anything:** this extension handles Business Manager credentials.
+        Never include a real password, and replace real sandbox hostnames with `abcd-001` or
+        `example.com`.
+
+        Running **SFCC Sandbox: Show Diagnostics** gives you a report that is already
+        redacted — hostnames, usernames and paths are removed, and passwords are never
+        included. Pasting that is the safest option.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project with a dw.json
+        2. Click the sandbox indicator
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Output of the "SFCC Sandbox: Show Diagnostics" command. Safe to paste as-is.
+      render: text
+
+  - type: textarea
+    id: dw-json
+    attributes:
+      label: Relevant dw.json shape
+      description: >
+        Only if the problem involves the file itself. Replace the password with `redacted` and
+        the hostname with `abcd-001.dx.commercecloud.salesforce.com`. The key names and their
+        order are what matter.
+      render: json

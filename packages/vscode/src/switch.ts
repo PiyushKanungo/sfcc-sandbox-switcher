@@ -216,15 +216,24 @@ async function resolveUsername(
   });
 }
 
-/** Fetch the stored password, prompting once and saving it if there is none (R7). */
+/**
+ * Fetch the stored password, prompting for one if there is none (R7).
+ *
+ * Deliberately does *not* save. A password typed for a switch that then fails — or for a
+ * host typed by mistake and abandoned — would otherwise sit in the keychain forever, keyed
+ * to an instance the developer never used. The caller stores it once the switch has actually
+ * happened.
+ *
+ * @returns the password and whether it is newly entered, or undefined if the user backed out.
+ */
 async function resolvePassword(
   account: string,
   hostname: string,
   secrets: SecretStorageCredentialStore,
-): Promise<string | undefined> {
+): Promise<{ password: string; isNew: boolean } | undefined> {
   const stored = await secrets.get(account);
   if (stored !== undefined) {
-    return stored;
+    return { password: stored, isNew: false };
   }
 
   const entered = await vscode.window.showInputBox({
@@ -238,21 +247,31 @@ async function resolvePassword(
     return undefined;
   }
 
-  await secrets.set(account, entered);
-  return entered;
+  return { password: entered, isNew: true };
+}
+
+/** What a completed switch tells the caller. */
+export interface SwitchOutcome {
+  /** Short description of the new target, for the confirmation message. */
+  description: string;
+  /**
+   * Set when the switch went to a hostname that is not in any list, so the caller can offer
+   * to save it. Typing an address to switch is a first-class action (R4), and a developer who
+   * does it is exactly the developer who wanted that sandbox in their list.
+   */
+  unsaved?: { hostname: string; username: string };
 }
 
 /**
  * Perform a switch.
  *
- * @returns a short description of the new target on success, or undefined when the user
- *   backed out at any prompt.
+ * @returns the outcome on success, or undefined when the user backed out at any prompt.
  */
 export async function switchTo(
   target: SwitchTarget,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
-): Promise<string | undefined> {
+): Promise<SwitchOutcome | undefined> {
   if (target.kind === 'sandbox' && target.sandbox.protected) {
     if (!(await confirmProtected(target.sandbox))) {
       return undefined;
@@ -272,8 +291,8 @@ export async function switchTo(
   }
 
   const account = credentialAccount(username, hostname);
-  const password = await resolvePassword(account, hostname, secrets);
-  if (password === undefined) {
+  const resolved = await resolvePassword(account, hostname, secrets);
+  if (resolved === undefined) {
     return undefined;
   }
 
@@ -281,9 +300,18 @@ export async function switchTo(
   applyDwJsonPatch(session.file, {
     hostname,
     username,
-    password,
+    password: resolved.password,
     ...(codeVersion === undefined ? {} : { codeVersion }),
   });
 
-  return shortenHostname(hostname);
+  // Only now, with the switch actually done, is the credential worth keeping. Storing it
+  // earlier would leave an entry for an instance the developer never ended up using.
+  if (resolved.isNew) {
+    await secrets.set(account, resolved.password);
+  }
+
+  return {
+    description: shortenHostname(hostname),
+    ...(target.kind === 'ad-hoc' ? { unsaved: { hostname, username } } : {}),
+  };
 }

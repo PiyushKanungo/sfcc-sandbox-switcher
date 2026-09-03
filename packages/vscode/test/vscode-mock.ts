@@ -83,6 +83,8 @@ export const responses = {
    * The function receives the picker's items and returns the one whose button to press.
    */
   quickPickItemButton: [] as Array<unknown>,
+  /** Which action button to press on the next information message that offers any. */
+  informationMessage: [] as Array<string | undefined>,
 };
 
 /** Everything shown to the user, so tests can assert on it — including that secrets are absent. */
@@ -104,6 +106,7 @@ export function resetMock(): void {
   responses.quickPickAccept.length = 0;
   responses.quickPickTyped.length = 0;
   responses.quickPickItemButton.length = 0;
+  responses.informationMessage.length = 0;
   shown.information.length = 0;
   shown.warnings.length = 0;
   shown.errors.length = 0;
@@ -258,9 +261,10 @@ export const window = {
     return undefined;
   },
 
-  async showInformationMessage(message: string): Promise<undefined> {
+  async showInformationMessage(message: string, ...actions: string[]): Promise<string | undefined> {
     shown.information.push(message);
-    return undefined;
+    // Only messages that offer actions can be answered; the rest are notifications.
+    return actions.length === 0 ? undefined : responses.informationMessage.shift();
   },
 
   setStatusBarMessage(message: string, _timeout?: number): { dispose(): void } {

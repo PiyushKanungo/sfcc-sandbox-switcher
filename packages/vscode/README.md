@@ -62,7 +62,7 @@ directory.
 1. Open a project containing a `dw.json`.
 2. Click the sandbox indicator in the status bar.
 3. Choose **Add a sandbox…**, or just type a sandbox id like `abcd-001` to switch straight
-   away.
+   away — you will be offered the chance to save it afterwards.
 
 The extension ships with an empty list and no bundled hostnames.
 
@@ -94,9 +94,21 @@ Project list: `sandboxes.json` next to `dw.json`, committed. Personal list:
 | **SFCC Sandbox: Add Sandbox** | Save a new sandbox, choosing where the list is kept |
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
+| **SFCC Sandbox: Update Password** | Change a stored password, optionally across every sandbox that uses the same account |
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
+
+## When your Business Manager password expires
+
+Most teams authenticate to every sandbox with one Business Manager account, and most
+employers expire it on a schedule. **SFCC Sandbox: Update Password** asks for the new password
+once and offers to apply it to every sandbox filed under that username, so a rotation is one
+prompt rather than one per instance. If the sandbox you are currently on is among them,
+`dw.json` is updated too, so uploads keep working without switching away and back.
+
+Each instance keeps its own keychain entry rather than sharing one. Writing the same value to
+several entries costs nothing and means forgetting one instance does not forget the rest.
 
 ## Code version
 
