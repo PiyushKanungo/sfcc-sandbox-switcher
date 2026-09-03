@@ -54,8 +54,16 @@ async function runSwitch(context: CommandContext): Promise<void> {
   }
 
   if (choice.kind === 'add') {
-    await runAddSandbox(ready);
+    // Seeded when the user typed an address and chose to keep it, so they are not asked to
+    // retype what they just typed.
+    await runAddSandbox(ready, choice.hostname === undefined ? {} : { hostname: choice.hostname });
     context.refresh();
+
+    // Adding it was in service of using it, so go straight there rather than making them
+    // reopen the picker and find the entry they just created.
+    if (choice.hostname !== undefined) {
+      await switchToNewlyAdded(choice.hostname, context);
+    }
     return;
   }
 
@@ -75,6 +83,37 @@ async function runSwitch(context: CommandContext): Promise<void> {
       if (outcome.unsaved !== undefined) {
         await offerToSave(outcome.unsaved, context);
       }
+    }
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not switch sandbox: ${(error as Error).message}`);
+  }
+
+  context.refresh();
+}
+
+/**
+ * Switch to a sandbox that was just added from the picker.
+ *
+ * Someone who typed an address and chose "add it to your list" wanted to work on that
+ * instance; leaving them pointed somewhere else and expecting a second trip through the
+ * picker would make saving feel like a detour rather than the direct route.
+ */
+async function switchToNewlyAdded(hostname: string, context: CommandContext): Promise<void> {
+  const ready = context.requireReady();
+  if (ready === undefined) {
+    return;
+  }
+
+  const added = ready.sandboxes.find((sandbox) => sandbox.hostname === hostname);
+  if (added === undefined) {
+    // The add was abandoned, so there is nothing to switch to.
+    return;
+  }
+
+  try {
+    const outcome = await switchTo({ kind: 'sandbox', sandbox: added }, ready, context.secrets);
+    if (outcome !== undefined) {
+      vscode.window.setStatusBarMessage(`$(check) Switched to ${outcome.description}`, 4000);
     }
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not switch sandbox: ${(error as Error).message}`);

@@ -26,14 +26,16 @@ export type SwitchTarget =
 interface QuickPickSandboxItem extends vscode.QuickPickItem {
   target?: SwitchTarget;
   action?: 'add';
+  /** Address to seed the add flow with, when adding what the user typed. */
+  addHostname?: string;
   /** Set on rows representing a saved sandbox, so the edit button knows what it belongs to. */
   sandbox?: Sandbox;
 }
 
-/** What the user asked for. Editing is reachable without leaving the picker. */
+/** What the user asked for. Adding and editing are reachable without leaving the picker. */
 export type PickerResult =
   | { kind: 'switch'; target: SwitchTarget }
-  | { kind: 'add' }
+  | { kind: 'add'; hostname?: string }
   | { kind: 'edit'; sandbox: Sandbox };
 
 /** Pencil shown at the right of each saved sandbox row. */
@@ -86,7 +88,15 @@ export async function pickTarget(
     action: 'add',
   };
 
-  /** Rebuild the item list, offering whatever the user has typed as an ad-hoc target. */
+  /**
+   * Rebuild the item list, offering whatever the user has typed.
+   *
+   * A typed address gets *two* offers: switch to it once, or keep it. Only the first used to
+   * exist, with "Add a sandbox…" sitting unseeded at the bottom of the list — so a developer
+   * typing an address in order to save it would press Enter on the switch row, end up
+   * repointed with nothing added, and have to retype the whole address to add it properly.
+   * Both intentions are legitimate; neither should be the accident.
+   */
   const refresh = (value: string): void => {
     const items = configured();
     const typed = value.trim();
@@ -102,12 +112,21 @@ export async function pickTarget(
 
       // Only offer it when it is not already an entry, so the list stays free of duplicates.
       if (hostname !== undefined && !session.sandboxes.some((s) => s.hostname === hostname)) {
-        items.unshift({
-          label: `$(arrow-right) Switch to ${shortenHostname(hostname)}`,
-          detail: `${hostname} · not saved to your list`,
-          alwaysShow: true,
-          target: { kind: 'ad-hoc', hostname },
-        });
+        items.unshift(
+          {
+            label: `$(arrow-right) Switch to ${shortenHostname(hostname)}`,
+            detail: `${hostname} · switch now, without saving it`,
+            alwaysShow: true,
+            target: { kind: 'ad-hoc', hostname },
+          },
+          {
+            label: `$(add) Add ${shortenHostname(hostname)} to your list`,
+            detail: `${hostname} · save it, then switch`,
+            alwaysShow: true,
+            action: 'add',
+            addHostname: hostname,
+          },
+        );
         adHocOffered = true;
       }
     }
@@ -141,7 +160,10 @@ export async function pickTarget(
       picker.onDidAccept(() => {
         const selected = picker.selectedItems[0];
         if (selected?.action === 'add') {
-          resolve({ kind: 'add' });
+          resolve({
+            kind: 'add',
+            ...(selected.addHostname === undefined ? {} : { hostname: selected.addHostname }),
+          });
         } else if (selected?.target !== undefined) {
           resolve({ kind: 'switch', target: selected.target });
         } else {

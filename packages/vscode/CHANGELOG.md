@@ -8,10 +8,17 @@ to each instance in turn and retyping the same password. Now it is one prompt, w
 to apply it to every sandbox filed under that username. The instance you are currently on gets
 `dw.json` updated too, so uploads keep working immediately.
 
-**Switching to an address you typed now offers to save it.** Typing a hostname to switch was a
-dead end: the sandbox you had just proved you use was still missing from your list, and adding
-it meant retyping everything through Add Sandbox. The offer is declinable, since a one-off
-switch to somebody else's instance should not quietly accumulate in your list.
+**Typing an address now offers to keep it, not only to switch to it.** Typing a hostname
+produced a single obvious row — *Switch to …* — while *Add a sandbox…* sat unseeded at the
+bottom of the list. So someone typing an address in order to save it would press Enter, end up
+repointed with nothing added, and have to retype the whole address to add it properly. Both
+intentions now get their own row, the add is seeded with what you typed, and it switches to
+the sandbox once saved. A switch that skipped saving still offers to save afterwards.
+
+**Clearer step numbering while adding.** The prompts read "Add sandbox (1/6)", which looks
+like it is counting sandboxes rather than questions. They now say "step 1 of 6" — and count
+only the questions actually being asked, so a flow started from a typed address says "of 5"
+rather than opening at step 2.
 
 **A password is no longer stored before the switch it was typed for.** Entering a password and
 then abandoning the switch used to leave a credential in your keychain for an instance you

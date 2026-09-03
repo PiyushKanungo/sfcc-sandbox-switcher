@@ -29,10 +29,20 @@ export async function runAddSandbox(
   session: Session & { kind: 'ready' },
   seed: AddSandboxSeed = {},
 ): Promise<void> {
+  // Spelled out rather than "1/6", which reads as though it were counting sandboxes rather
+  // than questions. The total counts what will actually be asked, so a flow seeded with an
+  // address from the picker says "of 5" instead of opening at step 2 of 6.
+  const total = seed.hostname === undefined ? 6 : 5;
+  let step = 0;
+  const stepTitle = (name: string): string => {
+    step += 1;
+    return `Add sandbox — ${name}  ·  step ${step} of ${total}`;
+  };
+
   const hostnameInput =
     seed.hostname ??
     (await vscode.window.showInputBox({
-    title: 'Add sandbox (1/6) — address',
+    title: stepTitle('address'),
     prompt:
       'The sandbox address, e.g. "dev-example.demandware.net". ' +
       'On-demand sandboxes can be entered as just "abcd-001". You will choose a short name next.',
@@ -57,7 +67,7 @@ export async function runAddSandbox(
   const hostname = normalizeHostname(hostnameInput);
 
   const id = await vscode.window.showInputBox({
-    title: 'Add sandbox (2/6) — short name',
+    title: stepTitle('short name'),
     prompt:
       'A short name for this sandbox, e.g. "dev" or "staging". Used to identify it in your list.',
     placeHolder: 'dev',
@@ -76,7 +86,7 @@ export async function runAddSandbox(
   }
 
   const label = await vscode.window.showInputBox({
-    title: 'Add sandbox (3/6) — label (optional)',
+    title: stepTitle('label (optional)'),
     prompt: 'Shown in the picker. Press Enter to skip and use the short name.',
     placeHolder: 'My dev sandbox',
   });
@@ -87,7 +97,7 @@ export async function runAddSandbox(
   const suggestedUsername =
     seed.username ?? (typeof session.dwJson.username === 'string' ? session.dwJson.username : '');
   const username = await vscode.window.showInputBox({
-    title: 'Add sandbox (4/6) — username (optional)',
+    title: stepTitle('username (optional)'),
     prompt: 'Business Manager username. Press Enter to keep the suggestion.',
     value: suggestedUsername,
   });
@@ -100,7 +110,7 @@ export async function runAddSandbox(
   // class of surprise this tool exists to prevent. Left blank, dw.json's code-version is never
   // touched; set it only for an instance that genuinely needs a different one.
   const codeVersion = await vscode.window.showInputBox({
-    title: 'Add sandbox (5/6) — code version (optional)',
+    title: stepTitle('code version (optional)'),
     prompt:
       'Leave blank to keep whatever code version dw.json already has. ' +
       'Set one only if this sandbox needs a different code version.',
@@ -119,7 +129,7 @@ export async function runAddSandbox(
         value: true,
       },
     ],
-    { title: 'Add sandbox (6/6) — is this shared with other people?' },
+    { title: stepTitle('is this shared with other people?') },
   );
   if (protectedChoice === undefined) {
     return;

@@ -395,6 +395,98 @@ describe('switching', () => {
   });
 });
 
+describe('typing an address you want to keep', () => {
+  const sandboxes = [
+    {
+      id: 'dev',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      username: 'first.last@example.com',
+    },
+  ];
+
+  it('offers to add it, not only to switch to it', async () => {
+    // The failure this covers: a developer types an address meaning to save it, presses
+    // Enter on the only obvious row, and ends up repointed with nothing added.
+    makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const labels = (mock.lastQuickPick?.items as Array<{ label: string }>).map((i) => i.label);
+    expect(labels.some((label) => label.includes('Switch to wxyz-009'))).toBe(true);
+    expect(labels.some((label) => label.includes('Add wxyz-009 to your list'))).toBe(true);
+  });
+
+  it('adds it without asking for the address again, then switches to it', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add wxyz-009')),
+    );
+    // Short name, label, username, code version — no address prompt.
+    responses.inputBox.push('wxyz', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+    // Then the password for the switch that follows.
+    responses.inputBox.push('new-password');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string; hostname: string }>;
+    };
+    expect(list.sandboxes.map((entry) => entry.hostname)).toContain(
+      'wxyz-009.dx.commercecloud.salesforce.com',
+    );
+
+    // Saving it was in service of using it.
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('wxyz-009');
+    // Every queued answer was consumed; an extra address prompt would have eaten one.
+    expect(responses.inputBox).toHaveLength(0);
+  });
+
+  it('counts only the questions it will actually ask', async () => {
+    // Seeded with the address, so the chain is five questions and must not open at "2 of 6".
+    makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add wxyz-009')),
+    );
+    responses.inputBox.push(undefined); // back out at the first question asked
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(mock.shown.inputBoxTitles[0]).toContain('step 1 of 5');
+  });
+
+  it('leaves the list alone when the add is abandoned', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
+    activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+    const dwJsonBefore = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add wxyz-009')),
+    );
+    responses.inputBox.push(undefined);
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+    // And it does not switch to something it did not save.
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(dwJsonBefore);
+  });
+});
+
 describe('switching to an address you typed', () => {
   const sandboxes = [
     {

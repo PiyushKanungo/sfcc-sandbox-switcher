@@ -95,6 +95,8 @@ export const shown = {
   statusMessages: [] as string[],
   openedExternal: [] as string[],
   outputChannel: [] as string[],
+  /** Titles of input boxes shown, so tests can assert on step numbering. */
+  inputBoxTitles: [] as string[],
 };
 
 export function resetMock(): void {
@@ -113,6 +115,7 @@ export function resetMock(): void {
   shown.statusMessages.length = 0;
   shown.openedExternal.length = 0;
   shown.outputChannel.length = 0;
+  shown.inputBoxTitles.length = 0;
   state.workspaceFolders = undefined;
   state.configuration = {};
 }
@@ -233,7 +236,13 @@ export const window = {
     return picker;
   },
 
-  async showInputBox(options?: { validateInput?: (value: string) => string | undefined }): Promise<string | undefined> {
+  async showInputBox(options?: {
+    title?: string;
+    validateInput?: (value: string) => string | undefined;
+  }): Promise<string | undefined> {
+    if (options?.title !== undefined) {
+      shown.inputBoxTitles.push(options.title);
+    }
     const value = responses.inputBox.shift();
     if (value !== undefined && options?.validateInput !== undefined) {
       const problem = options.validateInput(value);
