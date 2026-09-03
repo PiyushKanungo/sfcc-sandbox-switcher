@@ -15,9 +15,6 @@ was nothing to go on. The entry is now read back through the same loader the pic
 it is not visible, you get a warning naming the file it was written to, with buttons to open
 that file or show diagnostics, instead of being told it worked.
 
-**Switching to a typed address offers to save it afterwards.** Declinable, since a one-off
-switch to somebody else's instance should not accumulate in your list.
-
 **Clearer step numbering while adding.** The prompts read "Add sandbox (1/6)", which looks
 like it is counting sandboxes rather than questions. They now say "step 1 of 6".
 

@@ -254,12 +254,6 @@ async function resolvePassword(
 export interface SwitchOutcome {
   /** Short description of the new target, for the confirmation message. */
   description: string;
-  /**
-   * Set when the switch went to a hostname that is not in any list, so the caller can offer
-   * to save it. Typing an address to switch is a first-class action (R4), and a developer who
-   * does it is exactly the developer who wanted that sandbox in their list.
-   */
-  unsaved?: { hostname: string; username: string };
 }
 
 /**
@@ -310,8 +304,5 @@ export async function switchTo(
     await secrets.set(account, resolved.password);
   }
 
-  return {
-    description: shortenHostname(hostname),
-    ...(target.kind === 'ad-hoc' ? { unsaved: { hostname, username } } : {}),
-  };
+  return { description: shortenHostname(hostname) };
 }

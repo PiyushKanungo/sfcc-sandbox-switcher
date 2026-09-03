@@ -6,7 +6,7 @@
  * has just broken. Explaining the situation beats failing silently.
  */
 
-import { businessManagerUrl, credentialAccount, shortenHostname } from '@dw-json-manager/core';
+import { businessManagerUrl, credentialAccount } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { runAddSandbox } from './add-sandbox';
 import { showDiagnostics } from './diagnostics';
@@ -73,11 +73,6 @@ async function runSwitch(context: CommandContext): Promise<void> {
     const outcome = await switchTo(choice.target, ready, context.secrets);
     if (outcome !== undefined) {
       vscode.window.setStatusBarMessage(`$(check) Switched to ${outcome.description}`, 4000);
-      context.refresh();
-
-      if (outcome.unsaved !== undefined) {
-        await offerToSave(outcome.unsaved, context);
-      }
     }
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not switch sandbox: ${(error as Error).message}`);
@@ -86,39 +81,6 @@ async function runSwitch(context: CommandContext): Promise<void> {
   context.refresh();
 }
 
-/**
- * Offer to keep a hostname the user typed rather than picked.
- *
- * Switching by typing an address is a supported way to work (R4), but until now it was a dead
- * end: the sandbox you just proved you use was still absent from your list, and you had to
- * retype the whole thing through Add Sandbox to keep it. Offered rather than done
- * automatically, since a one-off switch to somebody else's instance should not silently
- * accumulate in your list.
- */
-async function offerToSave(
-  unsaved: { hostname: string; username: string },
-  context: CommandContext,
-): Promise<void> {
-  const choice = await vscode.window.showInformationMessage(
-    `${shortenHostname(unsaved.hostname)} is not in your sandbox list.`,
-    'Save it',
-    'Not now',
-  );
-  if (choice !== 'Save it') {
-    return;
-  }
-
-  const ready = context.requireReady();
-  if (ready === undefined) {
-    return;
-  }
-
-  await runAddSandbox(ready, {
-    hostname: unsaved.hostname,
-    username: unsaved.username,
-  });
-  context.refresh();
-}
 
 async function runOpenBusinessManager(context: CommandContext): Promise<void> {
   const ready = context.requireReady();
