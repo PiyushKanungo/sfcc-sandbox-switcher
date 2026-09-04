@@ -15,6 +15,8 @@ until someone else notices broken code on a shared sandbox.
 This extension puts the active sandbox in your status bar and makes switching a two-click
 operation. It is a guardrail that happens to also save the typing.
 
+![Switching sandbox from the status bar](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo.gif)
+
 ## What you get
 
 **An indicator that is always right.** The status bar shows the instance you are pointed at
@@ -62,7 +64,7 @@ directory.
 1. Open a project containing a `dw.json`.
 2. Click the sandbox indicator in the status bar.
 3. Choose **Add a sandbox…**, or just type a sandbox id like `abcd-001` to switch straight
-   away — you will be offered the chance to save it afterwards.
+   away without saving it.
 
 The extension ships with an empty list and no bundled hostnames.
 
