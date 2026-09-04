@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+Adds the demo recording to the extension page, so what this does is visible before you install
+it rather than described. No functional change.
+
 ## 0.4.0
 
 **Everything is reachable from the picker.** Five of the eight commands existed only in the
