@@ -18,3 +18,7 @@ dist/**/*.map
 **/dw.js
 **/sandboxes.json
 !schemas/sandboxes.schema.json
+
+# The demo GIF is referenced by the Marketplace README through a public URL, so a copy
+# inside the package would add megabytes to every install and be read by nothing.
+media/demo.gif
