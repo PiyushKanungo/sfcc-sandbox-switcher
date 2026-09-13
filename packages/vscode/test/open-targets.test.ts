@@ -62,6 +62,14 @@ function openMenu(id: string, action: string): void {
   );
 }
 
+/** Choose "Site id" or "Full URL" at the kind step, then supply the value. */
+function enterStorefront(kind: 'Site id' | 'Full URL', value: string): void {
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes(kind)),
+  );
+  responses.inputBox.push(value);
+}
+
 const runPicker = async (): Promise<void> => {
   await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 };
@@ -171,7 +179,7 @@ describe('a storefront that is not configured yet', () => {
     activateExtension();
 
     openMenu('dev', 'Open storefront');
-    responses.inputBox.push('RefArch');
+    enterStorefront('Site id', 'RefArch');
     responses.informationMessage.push('Save it');
     await runPicker();
 
@@ -191,7 +199,7 @@ describe('a storefront that is not configured yet', () => {
     const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
 
     openMenu('dev', 'Open storefront');
-    responses.inputBox.push('RefArch');
+    enterStorefront('Site id', 'RefArch');
     responses.informationMessage.push('Not now');
     await runPicker();
 
@@ -200,15 +208,49 @@ describe('a storefront that is not configured yet', () => {
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 
-  it('opens nothing when the prompt is dismissed', async () => {
+  it('opens nothing when the kind step is dismissed', async () => {
     makeWorkspace([{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }]);
     activateExtension();
 
     openMenu('dev', 'Open storefront');
+    responses.quickPick.push(undefined);
+    await runPicker();
+
+    expect(shown.openedExternal).toEqual([]);
+  });
+
+  it('opens nothing when the value step is dismissed', async () => {
+    makeWorkspace([{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }]);
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Site id')),
+    );
     responses.inputBox.push(undefined);
     await runPicker();
 
     expect(shown.openedExternal).toEqual([]);
+  });
+
+  it('takes a URL through the URL branch', async () => {
+    // The two branches validate differently, so each needs its own path exercised.
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+    ]);
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    enterStorefront('Full URL', 'https://shop.example.com');
+    responses.informationMessage.push('Save it');
+    await runPicker();
+
+    expect(shown.openedExternal.join(' ')).toBe('https://shop.example.com');
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ sites?: string[] }>;
+    };
+    expect(list.sandboxes[0]?.sites).toEqual(['https://shop.example.com']);
   });
 
   it('appends to the sites already there rather than replacing them', async () => {
@@ -250,5 +292,112 @@ describe('opening anything never switches sandbox', () => {
     expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
     // And it opened the row's instance, not the active one.
     expect(shown.openedExternal.join(' ')).toContain('abcd-002');
+  });
+});
+
+describe('editing storefronts', () => {
+  // A list is managed rather than retyped: a text box of comma-separated values would turn
+  // removing one into an editing exercise, and there was previously no way to remove one at
+  // all short of opening the JSON.
+
+  /** Open the edit fields for a row, then choose Storefronts. */
+  function editStorefronts(id: string): void {
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes(id));
+      return { item, button: item?.buttons?.[0] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Storefronts'),
+    );
+  }
+
+  it('adds one to a sandbox that has none', async () => {
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+    ]);
+    activateExtension();
+
+    editStorefronts('dev');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'RefArch');
+    await runPicker();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ sites?: string[] }>;
+    };
+    expect(list.sandboxes[0]?.sites).toEqual(['RefArch']);
+  });
+
+  it('removes one and keeps the rest', async () => {
+    const dir = makeWorkspace([
+      {
+        id: 'dev',
+        hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+        sites: ['RefArch', 'RefArchGlobal'],
+      },
+    ]);
+    activateExtension();
+
+    editStorefronts('dev');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Remove RefArchGlobal')),
+    );
+    await runPicker();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ sites?: string[] }>;
+    };
+    expect(list.sandboxes[0]?.sites).toEqual(['RefArch']);
+  });
+
+  it('drops the field entirely when the last one is removed', async () => {
+    // Rather than leaving "sites": [] behind, which reads as a deliberate empty list.
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com', sites: ['RefArch'] },
+    ]);
+    activateExtension();
+
+    editStorefronts('dev');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Remove RefArch')),
+    );
+    await runPicker();
+
+    const raw = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+    expect(raw).not.toContain('sites');
+  });
+
+  it('refuses to add the same storefront twice', async () => {
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com', sites: ['RefArch'] },
+    ]);
+    activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+
+    editStorefronts('dev');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'RefArch');
+    await runPicker();
+
+    expect(shown.information.join(' ')).toContain('already on this sandbox');
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+  });
+
+  it('changes nothing when the manage menu is dismissed', async () => {
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com', sites: ['RefArch'] },
+    ]);
+    activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+
+    editStorefronts('dev');
+    responses.quickPick.push(undefined);
+    await runPicker();
+
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 });

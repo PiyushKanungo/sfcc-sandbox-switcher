@@ -15,9 +15,14 @@ project defines, and their ids are not discoverable without an authenticated API
 extension does not make. So the first time you ask it asks you, then offers to remember the
 answer on the sandbox entry. List several and it asks which one.
 
-Each site is either an id like `RefArch`, which becomes the generic storefront path, or a full
-URL for a site behind a configured alias — an alias lives on its own domain, so the URL is used
-as written rather than assembled.
+It asks which kind you are entering — a site id or a full URL — rather than accepting either in
+one box and working it out. Hostnames can be inferred like that because `abcd-001` and the full
+address are two spellings of one idea; a site id and a domain are not, and guessing on the
+user's behalf only hides the question. Asking also makes each prompt specific about what it
+will accept.
+
+Storefronts can be added and removed through the pencil on a row, under **Storefronts** —
+previously there was no way to change them short of editing the JSON.
 
 ## 0.5.0
 

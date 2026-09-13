@@ -137,10 +137,12 @@ answer:
 }
 ```
 
-With several listed, it asks which. Each entry is either a **site id**, which becomes the
-generic storefront path on that instance, or a **full URL** for a site reached through a
-configured alias — an alias lives on its own domain, so there is no path to assemble and the
-URL is used exactly as written.
+It asks which kind you are entering first — a **site id** or a **full URL** — rather than
+leaving you to guess what one box wants. A site id becomes the generic storefront path on that
+instance; a URL is opened exactly as written, which is what a site on its own domain needs.
+
+With several listed, it asks which one to open. To add or remove them later, use the pencil on
+the row and choose **Storefronts**.
 
 ## Settings
 

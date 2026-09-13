@@ -14,7 +14,6 @@ import {
   type Sandbox,
   businessManagerUrl,
   credentialAccount,
-  isStorefrontUrl,
   logsUrl,
   sandboxLabel,
   storefrontUrl,
@@ -24,6 +23,7 @@ import * as vscode from 'vscode';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { listFileFor } from './list-files';
 import { removeSandboxEntry } from './remove-sandbox';
+import { describeStorefront, promptForStorefront } from './storefronts';
 import type { Session } from './session';
 import { offerToReplaceActivePassword } from './update-password';
 
@@ -80,40 +80,18 @@ async function openStorefront(
 
   if (sites.length > 1) {
     const picked = await vscode.window.showQuickPick(
-      sites.map((site) => ({
-        label: site,
-        description: isStorefrontUrl(site) ? 'alias' : 'site id',
-        site,
-      })),
+      sites.map((site) => ({ ...describeStorefront(site), site })),
       { title: `${sandboxLabel(sandbox)} — which storefront?` },
     );
     return picked === undefined ? false : openSite(sandbox, picked.site, session, false);
   }
 
-  const entered = await vscode.window.showInputBox({
-    title: `Storefront for ${sandboxLabel(sandbox)}`,
-    prompt:
-      'A Business Manager site id such as "RefArch", or a full URL if this site is reached ' +
-      'through an alias.',
-    placeHolder: 'RefArch',
-    validateInput: (value) => {
-      if (value.trim() === '') {
-        return 'Enter a site id or a URL.';
-      }
-      try {
-        storefrontUrl(sandbox.hostname, value);
-        return undefined;
-      } catch (error) {
-        // Safe to surface: the message never quotes the value (R13).
-        return (error as Error).message;
-      }
-    },
-  });
-  if (entered === undefined) {
+  const site = await promptForStorefront(sandbox);
+  if (site === undefined) {
     return false;
   }
 
-  return openSite(sandbox, entered.trim(), session, true);
+  return openSite(sandbox, site, session, true);
 }
 
 /** Open one storefront, optionally offering to remember it on the sandbox entry. */

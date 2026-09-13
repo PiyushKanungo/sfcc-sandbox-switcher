@@ -15,6 +15,7 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { listFileFor } from './list-files';
+import { manageStorefronts } from './storefronts';
 import type { Session } from './session';
 
 interface FieldItem extends vscode.QuickPickItem {
@@ -56,6 +57,14 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       clearable: true,
     },
     {
+      field: 'sites',
+      label: 'Storefronts',
+      description:
+        sandbox.sites === undefined ? '(none)' : `${sandbox.sites.length} configured`,
+      detail: sandbox.sites?.join(' · ') ?? 'Add one to open it from the picker',
+      clearable: false,
+    },
+    {
       field: 'protected',
       label: 'Protected',
       description: sandbox.protected ? 'yes' : 'no',
@@ -71,6 +80,17 @@ async function askForValue(
   item: FieldItem,
 ): Promise<SandboxChanges | undefined> {
   const name = sandboxLabel(sandbox);
+
+  if (item.field === 'sites') {
+    // Storefronts are a list, so they are managed rather than retyped: a text box holding
+    // comma-separated values would make removing one an editing exercise.
+    const sites = await manageStorefronts(sandbox);
+    if (sites === undefined) {
+      return undefined;
+    }
+    // An empty list removes the field rather than leaving `"sites": []` behind.
+    return { sites: sites.length === 0 ? null : sites };
+  }
 
   if (item.field === 'protected') {
     const picked = await vscode.window.showQuickPick(
