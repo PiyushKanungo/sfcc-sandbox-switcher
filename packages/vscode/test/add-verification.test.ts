@@ -208,7 +208,7 @@ describe('a project list in a repository', () => {
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
-    responses.informationMessage.push('Add the exclude rule');
+    responses.informationMessage.push('Add the exclude rule for me locally');
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
 
@@ -253,7 +253,7 @@ describe('a project list in a repository', () => {
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
 
-    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule');
+    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule for me locally');
   });
 
   it('does not ask outside a repository', async () => {
@@ -269,7 +269,7 @@ describe('a project list in a repository', () => {
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
 
-    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule');
+    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule for me locally');
     expect(fs.existsSync(path.join(dir, '.git'))).toBe(false);
   });
 });
@@ -382,11 +382,11 @@ describe('the git question is asked once', () => {
 
     responses.informationMessage.push('I will commit it');
     await addToProject('first');
-    expect(mock.shown.informationActions.flat()).toContain('Add the exclude rule');
+    expect(mock.shown.informationActions.flat()).toContain('Add the exclude rule for me locally');
 
     mock.shown.informationActions.length = 0;
     await addToProject('second');
 
-    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule');
+    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule for me locally');
   });
 });

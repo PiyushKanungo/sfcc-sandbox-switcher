@@ -342,10 +342,10 @@ async function offerToExcludeList(
     'sandboxes.json will show up in your source control. Adding it to .git/info/exclude ' +
       'keeps it out of your changes — that file is private to your clone, and .gitignore is ' +
       'left alone.',
-    'Add the exclude rule',
+    'Add the exclude rule for me locally',
     'I will commit it',
   );
-  if (choice !== 'Add the exclude rule') {
+  if (choice !== 'Add the exclude rule for me locally') {
     return;
   }
 

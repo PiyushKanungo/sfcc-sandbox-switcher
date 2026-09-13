@@ -112,7 +112,7 @@ again, whichever way you answer:
 > sandboxes.json will show up in your source control. Adding it to .git/info/exclude keeps it
 > out of your changes — that file is private to your clone, and .gitignore is left alone.
 >
-> **Add the exclude rule**  ·  **I will commit it**
+> **Add the exclude rule for me locally**  ·  **I will commit it**
 
 It names the file it is about to write, because it is your repository. `.git/info/exclude` is
 git's own place for per-clone ignore rules: it is never committed and never shared, so the file
