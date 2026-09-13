@@ -1,121 +1,68 @@
 # Changelog
 
-## 0.9.0
+## 0.7.0
 
-**Storefronts are two facts now, kept apart, and much easier to explain.**
+**Storefronts, as two facts kept apart.** A **site** belongs to the project: `RefArch` is
+`RefArch` wherever the project is deployed, so the site list is declared once at the top of
+`sandboxes.json` and works on every sandbox, resolved against that sandbox's own hostname. An
+**alias** belongs to one instance: a domain answers on exactly one box, so where a sandbox is
+reached through its own, that is set on the sandbox and always against a site the project
+already has.
 
-A **site** belongs to the project. `RefArch` is `RefArch` wherever the project is deployed, so
-the site list is declared once for the whole sandbox list and works on every entry, resolved
-against that entry's own hostname. There is no per-sandbox site list any more and nothing to
-reason about: adding a site adds it everywhere.
+```json
+{
+  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
+  "sandboxes": [
+    {
+      "id": "dev",
+      "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+      "aliases": { "RefArch": "https://dev-shop.example.com" }
+    },
+    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
+  ]
+}
+```
 
-An **alias** belongs to one sandbox. An address does not travel —
-`https://dev-shop.example.com` is one box — so where an instance is reached through its own
-domain, that is an alias set on that sandbox, and always **against a site the project already
-has**. Set it from *Storefront alias…* on the row's `⋯` menu, as an optional step when adding a
-sandbox, or through the pencil later; blank the address to put that site back on the standard
-one. A sandbox with no aliases resolves every site the ordinary way.
-
-What this replaces is the question *"site id or full URL?"*, which made one question out of two
-and then had to decide — differently on three screens — whether the answer belonged to the
-project or to one box. The kind question is gone entirely: you are asked for a site id, and
-separately for an address if an instance needs one.
-
-**Reading an older list still works.** A storefront written as a bare URL opens exactly as it
-did. Per-sandbox `sites` arrays are no longer read — if you had one, add those ids to the
-top-level `sites` and give the sandbox an alias if it needed a different address.
-
-## 0.8.0
-
-Three reviews of the interaction design, the interface copy and the first-run experience.
-Everything here came out of one of them.
+Opening RefArch on `dev` goes to the alias; on `qa`, and for RefArchGlobal everywhere, it
+builds the standard path from that instance's hostname. Set an alias from **Storefront alias…**
+on a row's `⋯` menu, as an optional step when adding a sandbox, or through the pencil; blank
+the address to put that site back on the standard one. Storefronts can be named, and adding one
+no longer asks you to confirm keeping it — choosing to add it was the decision.
 
 **The first run is no longer the worst moment in the product.** Opening a project with a
 `dw.json` and nothing saved used to show a question mark meaning "this may have been edited by
-hand" — an accusation aimed at someone who had never used the tool — then a picker that did not
-contain the sandbox they were looking at, then a six-step form asking them to retype a hostname
-the status bar was displaying. The picker now opens with **Save `abcd-001` to your list**, which
-takes two questions because the address and username come from `dw.json`. The question mark is
-reserved for a host that is genuinely missing from a list that exists.
+hand" — an accusation aimed at somebody who had never used the tool — then a picker that did
+not contain the sandbox they were looking at, then a six-step form asking them to retype a
+hostname the status bar was displaying. The picker now opens with **Save `abcd-001` to your
+list**, which takes two questions because the address and username come from `dw.json`. The
+question mark is reserved for a host genuinely missing from a list that exists.
 
-**An address you typed by hand can be kept.** Switching to an unsaved instance now offers to
-save it, instead of leaving you to reopen the picker and type it again.
+**An address typed by hand can be kept.** Switching to an unsaved instance offers to save it
+rather than leaving you to reopen the picker and type it again.
 
-**The palette reaches everything.** *Open Storefront* and *Open Logs* were behind the `⋯` icon
-only, which renders on a hovered row — so they were mouse-only and effectively invisible. Both
-are commands now.
+**The palette reaches everything.** *Open Storefront* and *Open Logs* were behind the `⋯` icon,
+which renders only on a hovered row — so they were mouse-only and effectively invisible.
 
 **The status bar announces itself to a screen reader.** Its two most important facts —
 protected, and not-in-your-list — were carried entirely by icons, which read as nothing.
 
 **Orange means one thing again.** A `dw.js` project used to colour the indicator permanently,
-which is the loudest signal the product has, for a condition that is neither a risk nor about
-the target. It now says what it is without shouting, so the colour belongs to protected
-instances alone.
+which is the loudest signal the product has, for something that is neither a risk nor about the
+target. The colour belongs to protected instances alone.
 
-**Clear Stored Password stopped claiming success when it did nothing** — on a fresh install it
-reported removing a password that was never there — and says so when `dw.json` has no address,
-where it used to do nothing at all, silently.
+**Clear Stored Password stopped claiming success when it did nothing**, and says so when
+`dw.json` has no address, where it used to do nothing at all, silently.
 
 **A broken sandbox list is reported once, briefly, with a way in.** It used to paste every
 problem into one warning on every picker open, absolute paths and all, in a product whose
-diagnostics report exists to strip exactly that. The report has the detail, and redacts.
-
-**A duplicate storefront is refused while you can still fix it**, rather than after three
-answered prompts.
+diagnostics report exists to strip exactly that.
 
 **Smaller things:** the add-sandbox counter no longer promises six steps and asks seven; the
 username step is skipped when `dw.json` already has one; empty lists offer to add a sandbox
 rather than stating a fact; the picker stops printing each sandbox's hostname twice; a
-malformed `dw.json` offers to open itself; `$(trash)` means "delete an entry" and
-`$(circle-slash)` means "forget a password", consistently; and the wording for the keychain,
-the protected flag and removal is now one sentence each rather than three.
-
-## 0.7.0
-
-**Storefronts are declared once for the whole list, not once per sandbox.** A project's sites
-are a property of the project, not of the box it is deployed to — `RefArch` is `RefArch` on dev,
-QA and staging. Declaring them per instance meant answering the same question once per sandbox
-and getting it wrong on the one you forgot. They now live at the top of `sandboxes.json` and
-every entry inherits them:
-
-```json
-{
-  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
-  "sandboxes": [ … ]
-}
-```
-
-**Storefronts can be named.** `RefArchGlobal` says little and a URL says less, so adding one
-ends with an optional label. That is what the picker shows, with the site id beside it. Leave it
-blank and nothing changes.
-
-**Adding one no longer asks you to confirm it.** There was a toast afterwards, in the corner,
-easy to miss and pointless to answer — nobody enters a storefront they do not want. It saves
-immediately.
-
-**There is now an obvious way to add a second one.** *Storefronts…* sits at the bottom of the
-sandbox picker, next to *Add a sandbox…*, and the "which storefront?" picker carries an *Add a
-storefront…* row. Previously the only route was the pencil, which is not where anyone looked.
-
-It is at the picker's level rather than on a sandbox's `⋯` menu because the list is not about
-one sandbox — the same reason the password key sits in the title bar. Opening a storefront
-stays on the row: that part genuinely is per-sandbox.
-
-**An alias stays with the instance it belongs to.** A site id and a domain are different kinds
-of fact: `RefArch` is `RefArch` everywhere, but `shop.example.com` is one box. So entering a
-**site id** saves it for the whole list, and entering a **full URL** saves it for that sandbox
-alone — otherwise the row for `qa` would have opened production. The prompt says which is
-happening as you pick.
-
-A sandbox's own storefronts are shown *in addition to* the shared ones, so adding dev's alias
-does not hide the project's sites on dev, and its rows are marked *this sandbox*. Naming a
-shared site in a sandbox's own list refines it rather than duplicating it. The pencil's
-*Storefronts* field edits that entry directly, with *Remove all of this sandbox's own
-storefronts* to clear it.
-
-Existing per-sandbox `sites` keep working; they are now additive rather than replacing the
-shared list, which only matters if you had both.
+malformed `dw.json` offers to open itself; a duplicate is refused while you can still correct
+it; and the wording for the keychain, the protected flag and removal is one sentence each
+rather than three.
 
 ## 0.6.1
 
