@@ -18,13 +18,11 @@ import {
   addSandbox,
   checkGitExposure,
   loadSandboxes,
-  projectSandboxListPath,
   normalizeHostname,
   shortenHostname,
 } from '@dw-json-manager/core';
-import * as fs from 'fs';
 import * as vscode from 'vscode';
-import { chooseListFile } from './list-files';
+import { chooseListFile, type Destination } from './list-files';
 import { promptForAliases } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
 
@@ -68,10 +66,10 @@ export async function saveActiveSandbox(session: Session & { kind: 'ready' }): P
   }
 
   const username = typeof session.dwJson.username === 'string' ? session.dwJson.username : '';
-  const isNewFile = !fs.existsSync(destination);
   try {
-    addSandbox(destination, { id, hostname, ...(username === '' ? {} : { username }) });
-    confirmSaved(id, id, destination, session, isNewFile);
+    addSandbox(destination.file, { id, hostname, ...(username === '' ? {} : { username }) });
+    applySourceControlChoice(destination);
+    confirmSaved(id, id, destination.file, session);
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
   }
@@ -219,9 +217,8 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     return;
   }
 
-  const isNewFile = !fs.existsSync(destination);
   try {
-    addSandbox(destination, {
+    addSandbox(destination.file, {
       ...(aliases === undefined ? {} : { aliases }),
       id,
       hostname,
@@ -231,7 +228,8 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       ...(protectedChoice.value ? { protected: true } : {}),
     });
 
-    confirmSaved(id, label === '' ? id : label, destination, session, isNewFile);
+    applySourceControlChoice(destination);
+    confirmSaved(id, label === '' ? id : label, destination.file, session);
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
   }
@@ -254,8 +252,6 @@ function confirmSaved(
   displayName: string,
   destination: string,
   session: Session & { kind: 'ready' },
-  /** True when this add created the list file, which is when the git question is worth asking. */
-  isNewFile: boolean,
 ): void {
   const userListPath = configuredUserListPath();
   const reloaded = loadSandboxes({
@@ -265,9 +261,6 @@ function confirmSaved(
 
   if (reloaded.sandboxes.some((sandbox) => sandbox.id === id)) {
     vscode.window.setStatusBarMessage(`$(check) Added ${displayName}`, 4000);
-    if (isNewFile) {
-      void offerToExcludeList(destination, session);
-    }
     return;
   }
 
@@ -306,54 +299,26 @@ export async function offerToAdd(
 }
 
 /**
- * Offer to keep a project list out of the developer's source control.
+ * Act on what was decided about source control while choosing the destination.
  *
- * A project list is meant to be committed — that is the point of it. But a developer is often
- * the first person on their team to try this, and until the team adopts it, the file they just
- * created is an untracked file in everybody's changes: nagging, easy to commit by accident,
- * and awkward to explain in a review.
- *
- * Git already has the right place for "hide this in my clone only": `.git/info/exclude`, which
- * is never shared. Offering that beats the alternatives — editing `.gitignore` would change a
- * file the team pulls, and telling nobody leaves them to find the trick themselves.
- *
- * Asked when the file is created, and then never again — answering "leave it visible" left
- * the file exposed, so asking whenever it was exposed meant asking on every single add. Only
- * for a project list, only inside a repository, and only when nothing already covers the
- * file. Committing it stays the default: this is the button, not the behaviour.
+ * Applied after the list is written rather than before, so a failed write leaves no rule
+ * behind for a file that does not exist.
  */
-async function offerToExcludeList(
-  destination: string,
-  session: Session & { kind: 'ready' },
-): Promise<void> {
-  if (destination !== projectSandboxListPath(session.projectDir)) {
+function applySourceControlChoice(destination: Destination): void {
+  if (destination.excludeFromGit !== true) {
     return;
   }
 
-  const exposure = checkGitExposure(destination);
+  const exposure = checkGitExposure(destination.file);
   if (exposure.kind !== 'exposed') {
-    return;
-  }
-
-  // Says what it will do, not just what it will achieve. Somebody careful about their
-  // repository deserves to know which file is about to be written before they agree, and
-  // that the one their team pulls is not it.
-  const choice = await vscode.window.showInformationMessage(
-    'sandboxes.json will show up in your source control. Adding it to .git/info/exclude ' +
-      'keeps it out of your changes — that file is private to your clone, and .gitignore is ' +
-      'left alone.',
-    'Add the exclude rule for me locally',
-    'Leave it visible in my changes',
-  );
-  if (choice !== 'Add the exclude rule for me locally') {
     return;
   }
 
   try {
     addLocalExclude(exposure.repositoryRoot, 'sandboxes.json');
     vscode.window.setStatusBarMessage(
-      '$(check) Added sandboxes.json to .git/info/exclude',
-      4000,
+      '$(check) sandboxes.json added to .git/info/exclude — it will not appear in Source Control',
+      5000,
     );
   } catch (error) {
     void vscode.window.showErrorMessage(

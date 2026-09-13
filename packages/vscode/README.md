@@ -106,19 +106,22 @@ Project entries win on an id collision, so a team default cannot be silently sha
 something on your machine.
 
 If your team has not adopted this extension yet, a project list is an untracked file sitting in
-your changes. The extension asks once, when it first creates one inside a repository — never
-again, whichever way you answer:
+your changes. So choosing **This project** for the first time asks one more question, in the
+same flow:
 
-> sandboxes.json will show up in your source control. Adding it to .git/info/exclude keeps it
-> out of your changes — that file is private to your clone, and .gitignore is left alone.
+> **This project — what about source control?**
 >
-> **Add the exclude rule for me locally**  ·  **Leave it visible in my changes**
+> 👁 **Keep it out of my changes** — *this clone only*
+> Adds sandboxes.json to .git/info/exclude — private to your clone, and .gitignore is left alone
+>
+> ⎇ **Leave it visible** — *commit it when you like*
+> sandboxes.json appears in Source Control like any other new file
 
-It names the file it is about to write, because it is your repository. `.git/info/exclude` is
-git's own place for per-clone ignore rules: it is never committed and never shared, so the file
-stops appearing for you and nothing your team pulls is touched. `.gitignore` is deliberately
-left alone for that reason. When the team does adopt the extension, delete the line and commit
-the file.
+It names the file it would write, because it is your repository. `.git/info/exclude` is git's
+own place for per-clone ignore rules: never committed, never shared. `.gitignore` is left alone
+on purpose — editing it would change a file the whole team pulls, which is the thing you are
+avoiding. The file stays in your Explorer either way; what changes is whether it turns up in
+Source Control. When the team adopts the extension, delete the line and commit the file.
 
 ## Finding things
 

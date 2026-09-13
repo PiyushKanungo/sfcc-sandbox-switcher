@@ -9,10 +9,12 @@
 import {
   type Sandbox,
   addSandbox,
+  checkGitExposure,
   loadSandboxListFile,
   projectSandboxListPath,
   userSandboxListPath,
 } from '@dw-json-manager/core';
+import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { type Session, configuredUserListPath } from './session';
 
@@ -113,6 +115,67 @@ async function relocatePersonalList(): Promise<string | undefined> {
   return chosen.fsPath;
 }
 
+/** Where a new entry goes, and what was decided about source control on the way. */
+export interface Destination {
+  file: string;
+  /** Set when the developer asked for the new project list to be excluded from git. */
+  excludeFromGit?: true;
+}
+
+/**
+ * Ask, in the flow, what should happen about source control.
+ *
+ * A follow-up to the destination rather than a notification afterwards. A decision belongs
+ * where the person is already looking and already answering; the corner is for telling them
+ * something, and this product has already removed one confirmation toast for being easy to
+ * miss. Putting a choice in the same corner would have been the same mistake with higher
+ * stakes.
+ *
+ * Only when this will create the file, only inside a repository, and only for a project list
+ * — a personal one is in nobody's source control.
+ */
+async function askAboutSourceControl(
+  chosen: DestinationItem,
+  session: Session & { kind: 'ready' },
+): Promise<Destination | undefined> {
+  const project = projectSandboxListPath(session.projectDir);
+  if (
+    chosen.file !== project ||
+    fs.existsSync(project) ||
+    checkGitExposure(project).kind !== 'exposed'
+  ) {
+    return { file: chosen.file };
+  }
+
+  const picked = await vscode.window.showQuickPick(
+    [
+      {
+        label: '$(eye-closed) Keep it out of my changes',
+        description: 'this clone only',
+        detail:
+          'Adds sandboxes.json to .git/info/exclude — private to your clone, and .gitignore ' +
+          'is left alone',
+        exclude: true,
+      },
+      {
+        label: '$(git-commit) Leave it visible',
+        description: 'commit it when you like',
+        detail: 'sandboxes.json appears in Source Control like any other new file',
+        exclude: false,
+      },
+    ],
+    {
+      title: 'This project — what about source control?',
+      placeHolder: 'Your team may not use this extension yet',
+    },
+  );
+  if (picked === undefined) {
+    return undefined;
+  }
+
+  return picked.exclude ? { file: chosen.file, excludeFromGit: true } : { file: chosen.file };
+}
+
 /**
  * Ask which list file to write a new entry to.
  *
@@ -125,7 +188,7 @@ async function relocatePersonalList(): Promise<string | undefined> {
 export async function chooseListFile(
   session: Session & { kind: 'ready' },
   title: string,
-): Promise<string | undefined> {
+): Promise<Destination | undefined> {
   const picker = vscode.window.createQuickPick<DestinationItem>();
   picker.title = title;
   picker.placeholder = 'Who should see these sandboxes?';
@@ -160,11 +223,20 @@ export async function chooseListFile(
   render();
 
   try {
-    return await new Promise<string | undefined>((resolve) => {
+    return await new Promise<Destination | undefined>((resolve) => {
+      // Closing this picker to ask a follow-up is not the same as the user dismissing it, so
+      // the hide handler has to know which is happening or it answers `undefined` first.
+      let asking = false;
+
       picker.onDidAccept(() => {
         const selected = picker.selectedItems[0];
-        resolve(selected?.file);
+        if (selected === undefined) {
+          picker.hide();
+          return;
+        }
+        asking = true;
         picker.hide();
+        void askAboutSourceControl(selected, session).then(resolve);
       });
 
       picker.onDidTriggerItemButton(async (event) => {
@@ -182,11 +254,15 @@ export async function chooseListFile(
 
         // Choosing where Personal lives is choosing Personal, so there is nothing left to ask.
         vscode.window.setStatusBarMessage('$(check) Personal list moved', 4000);
-        resolve(moved);
+        resolve({ file: moved });
         picker.hide();
       });
 
-      picker.onDidHide(() => resolve(undefined));
+      picker.onDidHide(() => {
+        if (!asking) {
+          resolve(undefined);
+        }
+      });
       picker.show();
     });
   } finally {

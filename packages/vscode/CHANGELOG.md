@@ -7,12 +7,14 @@ Where a sandbox list is saved, and what that means for the repository you are in
 **A project list offers to stay out of your source control.** A project list is meant to be
 committed — that is what it is for. But the first person on a team to try this is left with an
 untracked file in their changes until the team adopts it, which is a nuisance and an accidental
-commit waiting to happen. So when one is first created inside a repository, the extension asks
-once — at creation, and never again whichever way you answer: keep it out of your changes, or leave
-it visible. The second names the file it will write — a line in
-`.git/info/exclude`, which git keeps inside your own clone — because agreeing to let something
-edit your repository is easier when you can see what it will touch. `.gitignore` is left alone
-on purpose, since editing it would change a file the whole team pulls.
+commit waiting to happen. So choosing **This project** for the first time asks one
+more question in the same flow — not a notification afterwards, because a decision belongs
+where you are already answering, and this product had already removed one corner toast for
+being easy to miss. Keep it out of your changes, or leave it visible. The first names the file
+it will write — a line in `.git/info/exclude`, which git keeps inside your own clone — because
+agreeing to let something edit your repository is easier when you can see what it will touch.
+`.gitignore` is left alone on purpose, since editing it would change a file the whole team
+pulls. Asked only when the list is being created, and never again.
 
 The exposure check also understands `.git/info/exclude` now, so a file hidden that way is no
 longer reported as exposed.

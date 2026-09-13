@@ -208,7 +208,9 @@ describe('a project list in a repository', () => {
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
-    responses.informationMessage.push('Add the exclude rule for me locally');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Keep it out of my changes')),
+    );
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
 
@@ -231,7 +233,9 @@ describe('a project list in a repository', () => {
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
-    responses.informationMessage.push('Leave it visible in my changes');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Leave it visible')),
+    );
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
 
@@ -380,13 +384,20 @@ describe('the git question is asked once', () => {
       await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
     };
 
-    responses.informationMessage.push('Leave it visible in my changes');
+    // The first add creates the file, so it is asked. Answering "leave it visible" leaves the
+    // file exposed, which is exactly the state that used to make it ask again.
+    let askedAgain = false;
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Leave it visible')),
+    );
     await addToProject('first');
-    expect(mock.shown.informationActions.flat()).toContain('Add the exclude rule for me locally');
 
-    mock.shown.informationActions.length = 0;
+    responses.quickPick.push((items: Array<{ label: string }>) => {
+      askedAgain = items.some((item) => item.label.includes('Keep it out of my changes'));
+      return items[0];
+    });
     await addToProject('second');
 
-    expect(mock.shown.informationActions.flat()).not.toContain('Add the exclude rule for me locally');
+    expect(askedAgain).toBe(false);
   });
 });
