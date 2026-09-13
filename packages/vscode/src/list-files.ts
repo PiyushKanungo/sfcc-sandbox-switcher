@@ -15,6 +15,8 @@ import {
   userSandboxListPath,
 } from '@dw-json-manager/core';
 import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { type Session, configuredUserListPath } from './session';
 
@@ -45,9 +47,25 @@ interface DestinationItem extends vscode.QuickPickItem {
  * what it is.
  */
 const RELOCATE_BUTTON: vscode.QuickInputButton = {
-  iconPath: new vscode.ThemeIcon('gear'),
-  tooltip: 'Change where your personal list is kept',
+  // A folder, not a gear: the action is picking a place, and a gear reads as "settings".
+  iconPath: new vscode.ThemeIcon('folder-opened'),
+  tooltip: 'Keep the personal list somewhere else…',
 };
+
+/**
+ * Shorten a path for a row that has one line to spend on it.
+ *
+ * The home directory becomes `~`, because the interesting part of a personal list's path is
+ * everything after it, and a project list is shown by its folder — which is the name the
+ * developer calls the project.
+ */
+function forDisplay(file: string): string {
+  const home = os.homedir();
+  if (file.startsWith(home)) {
+    return `~${file.slice(home.length)}`;
+  }
+  return path.join(path.basename(path.dirname(file)), path.basename(file));
+}
 
 /**
  * Ask where the personal list should live, and take its contents with it.
@@ -203,19 +221,17 @@ export async function chooseListFile(
     picker.items = [
       {
         label: '$(person) Personal',
-        description: 'every project',
+        description: forDisplay(personalListPath()),
         detail:
-          configured === undefined
-            ? 'Kept in your home folder. Appears in every project on this machine, and only for you'
-            : `Kept at ${configured}. Appears in every project on this machine, and only for you`,
+          'Every project on this machine, and only you — $(folder-opened) to keep it elsewhere',
         file: personalListPath(),
         personal: true,
         buttons: [RELOCATE_BUTTON],
       },
       {
         label: '$(folder) This project',
-        description: 'this project only',
-        detail: 'Kept beside dw.json — a list only this project sees. Shared if you commit it',
+        description: forDisplay(projectSandboxListPath(session.projectDir)),
+        detail: 'This project only. Shared with your team if you commit it',
         file: projectSandboxListPath(session.projectDir),
       },
     ];

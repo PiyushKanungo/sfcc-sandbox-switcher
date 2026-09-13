@@ -22,8 +22,10 @@ longer reported as exposed.
 **Two places to save a sandbox, not three.** A third row offered "somewhere else", which read
 as a third destination and was not one: it *replaced* the personal location, so sandboxes
 already saved there stopped appearing — still on disk, invisible, with nothing said, and in
-every project rather than just the one you were in. Moving the personal list is now a gear on
-the Personal row, where it belongs, and it offers to take the sandboxes with it.
+every project rather than just the one you were in. Moving the personal list is a button on the
+Personal row now, where it belongs, and it offers to take the sandboxes with it. Both rows show
+the file they will write to, rather than leaving you to work out what "personal" means on this
+machine.
 
 **"Where should it be saved?" says what follows from each answer.** The rows named the two
 places — Personal and This project — without saying what that meant, so the choice came down

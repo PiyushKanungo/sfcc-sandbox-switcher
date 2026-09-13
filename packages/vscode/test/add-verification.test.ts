@@ -181,11 +181,13 @@ describe('choosing where a sandbox is saved', () => {
         const personal = items.find((item) => item.label.includes('Personal'));
         const project = items.find((item) => item.label.includes('This project'));
 
-        expect(personal?.description).toBe('every project');
-        expect(personal?.detail).toContain('only for you');
-        expect(project?.description).toBe('this project only');
-        // The consequence somebody cannot guess: it turns up in their source control.
-        expect(project?.detail).toContain('source-control');
+        // Each row shows where the file actually goes, so the choice is not a guess about
+        // what "personal" and "project" mean.
+        expect(personal?.description).toContain('.dw-json-manager');
+        expect(personal?.description).toContain('sandboxes.json');
+        expect(project?.description).toContain('sandboxes.json');
+        expect(personal?.detail).toContain('only you');
+        expect(project?.detail).toContain('commit it');
         return personal;
       },
     );

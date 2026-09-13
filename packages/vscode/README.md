@@ -98,9 +98,10 @@ Two places a sandbox can be saved, and the extension asks which you want:
 Choosing **This project** the first time creates the file, and the extension then asks what to
 do about source control — see below.
 
-The gear on the **Personal** row moves that list somewhere else — a local folder, when your
-home directory is on a slow or offline network share. It offers to take the sandboxes already
-in it with them, and leaves the old file on disk either way.
+Each row shows the file it will write to, so the choice is never a guess about what "personal"
+and "project" mean. The folder button on the **Personal** row keeps that list somewhere else —
+a local folder, when your home directory is on a slow or offline network share. It offers to
+take the sandboxes already in it along, and leaves the old file on disk either way.
 
 Project entries win on an id collision, so a team default cannot be silently shadowed by
 something on your machine.
