@@ -153,11 +153,11 @@ export async function pickTarget(
   };
 
   const storefrontsItem: QuickPickSandboxItem = {
-    label: '$(browser) Storefronts…',
+    label: '$(browser) Sites…',
     detail:
       session.sites.length === 0
-        ? 'Storefronts every sandbox can open — none configured yet'
-        : `Storefronts every sandbox can open · ${session.sites.length} configured`,
+        ? 'The sites every sandbox can open — none yet'
+        : `The sites every sandbox can open · ${session.sites.length} configured`,
     action: 'storefronts',
   };
 
@@ -321,7 +321,9 @@ async function resolveUsername(
   ];
 
   return vscode.window.showInputBox({
-    title: 'Business Manager username',
+    title: `Business Manager username for ${shortenHostname(
+      target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname,
+    )}`,
     prompt: 'Used to look up the stored password for this instance.',
     placeHolder: 'first.last@example.com',
     ...(known.length === 1 ? { value: known[0] } : {}),

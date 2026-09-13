@@ -90,7 +90,7 @@ async function askForValue(
     // Entered against a site the project already has, so this is "where does this box answer
     // for RefArch?" rather than the vaguer "what is this sandbox's URL?". Blank removes one.
     const answer = await promptForAlias(sandbox, session.sites);
-    if (answer === undefined) {
+    if (answer?.kind !== 'set') {
       return undefined;
     }
     const aliases = withAlias(sandbox.aliases, answer.site, answer.address);

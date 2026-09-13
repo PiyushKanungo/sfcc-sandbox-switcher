@@ -234,7 +234,7 @@ describe('a site belongs to the project and works on every sandbox', () => {
     activateExtension();
 
     openMenu('dev', 'Open storefront');
-    choose('Add a storefront');
+    choose('Add a site');
     responses.inputBox.push('RefArch');
     await runPicker();
 
@@ -307,6 +307,7 @@ describe('an alias is where one sandbox answers for a site', () => {
     activateExtension();
 
     openMenu('dev', 'Storefront alias');
+    choose('RefArch');
     responses.inputBox.push('');
     await runPicker();
 
@@ -321,20 +322,68 @@ describe('an alias is where one sandbox answers for a site', () => {
     activateExtension();
 
     openMenu('dev', 'Storefront alias');
+    choose('RefArch');
     responses.inputBox.push('dev-shop.example.com');
     await runPicker();
 
     expect(shown.inputRejections.join(' ')).toContain('https://');
   });
 
-  it('says to add a site first when the project has none', async () => {
-    makeWorkspace([{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }]);
+  it('offers to add a site when the project has none, rather than dead-ending', async () => {
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+    ]);
     activateExtension();
 
     openMenu('dev', 'Storefront alias');
+    responses.informationMessage.push('Add a site…');
+    choose('Add a site');
+    responses.inputBox.push('RefArch');
+    responses.inputBox.push('');
     await runPicker();
 
-    expect(shown.information.join(' ')).toContain('Add a storefront first');
+    expect(shown.informationActions.flat()).toContain('Add a site…');
+    expect(readList(dir).sites).toEqual(['RefArch']);
+  });
+
+  it('declines without abandoning anything, because "no alias" is a row', async () => {
+    // Escape here would throw away every answer already given in the add-sandbox chain, so
+    // it cannot be the way to say "this one has no alias".
+    const dir = makeWorkspace(
+      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Storefront alias');
+    choose('No alias');
+    await runPicker();
+
+    expect(readList(dir).sandboxes[0]).not.toHaveProperty('aliases');
+    expect(shown.errors).toEqual([]);
+  });
+
+  it('can still reach an alias whose site was removed from the project', async () => {
+    // Otherwise it is unreachable except by hand-editing the file this tool exists to stop
+    // you hand-editing.
+    const dir = makeWorkspace(
+      [
+        {
+          id: 'dev',
+          hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+          aliases: { Retired: 'https://old-shop.example.com' },
+        },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Storefront alias');
+    choose('Retired');
+    responses.inputBox.push('');
+    await runPicker();
+
+    expect(readList(dir).sandboxes[0]).not.toHaveProperty('aliases');
   });
 });
 
@@ -346,9 +395,9 @@ describe('the storefront screen in the picker', () => {
     activateExtension();
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Storefronts')),
+      items.find((item) => item.label.includes('Sites…')),
     );
-    choose('Add a storefront');
+    choose('Add a site');
     responses.inputBox.push('RefArch');
     responses.inputBox.push('US storefront');
     await runPicker();
@@ -364,11 +413,52 @@ describe('the storefront screen in the picker', () => {
     activateExtension();
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Storefronts')),
+      items.find((item) => item.label.includes('Sites…')),
     );
     choose('Remove RefArchGlobal');
+    responses.warningMessage.push('Remove');
     await runPicker();
 
     expect(readList(dir).sites).toEqual(['RefArch']);
+  });
+
+  it('confirms a removal, because it lands in a file the team shares', async () => {
+    const dir = makeWorkspace(
+      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      ['RefArch', 'RefArchGlobal'],
+    );
+    activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Sites…')),
+    );
+    choose('Remove RefArchGlobal');
+    responses.warningMessage.push(undefined); // dismissed
+    await runPicker();
+
+    expect(readList(dir).sites).toEqual(['RefArch', 'RefArchGlobal']);
+  });
+
+  it('names the sandboxes whose alias a removal would strand', async () => {
+    makeWorkspace(
+      [
+        {
+          id: 'dev',
+          hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+          aliases: { RefArch: 'https://dev-shop.example.com' },
+        },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Sites…')),
+    );
+    choose('Remove RefArch');
+    responses.warningMessage.push(undefined);
+    await runPicker();
+
+    expect(shown.warnings.join(' ')).toContain('dev');
   });
 });

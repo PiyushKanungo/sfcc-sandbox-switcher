@@ -119,33 +119,30 @@ export function logsUrl(hostname: string): string {
 }
 
 /**
- * Whether a configured storefront is a full URL rather than a site id.
+ * Whether a value is a full URL rather than a site id.
  *
- * Exported so that anything describing a site to the user tests it the same way the URL
- * builder does. Two spellings of this question drift: a looser one elsewhere would label
- * something an alias that `storefrontUrl` then rejects.
+ * One spelling of the question, used in both directions: the site-id field rejects anything
+ * this accepts, and the alias field requires it. Two definitions would drift, and the drift
+ * would land on the user as a value one screen accepts and the next refuses.
  */
 export function isStorefrontUrl(site: string): boolean {
   return /^https?:\/\//i.test(site.trim());
 }
 
 /**
- * Storefront URL for one site on an instance.
+ * The standard storefront URL for one site on an instance.
  *
  * Unlike Business Manager and the logs, this cannot be derived from the hostname alone: an
  * instance hosts however many sites the project defines, and their ids are not discoverable
- * without an authenticated API call — which this tool does not make.
+ * without an authenticated API call — which this tool does not make. So the site id is
+ * declared, once for the project, and this builds the generic path from it.
  *
- * So `site` is whatever the developer configured, in either of the two forms that are
- * actually useful, distinguished the same way hostnames are:
+ * Where an instance answers somewhere else, that is an alias on the sandbox, and
+ * `storefrontAddress` prefers it over this. A full URL is still accepted here so that lists
+ * written before aliases existed keep opening, but nothing new is created in that shape.
  *
- * - A site id such as `RefArch`, which becomes the generic storefront path on the instance.
- * - A full URL, for a site reached through a configured alias. Aliases are an alternative
- *   route to the same storefront rather than a replacement, so the generic path keeps working
- *   either way — but somebody who has set one up usually wants it, since it is what their
- *   customers see and often the only form where a custom domain's behaviour is observable.
- *
- * @throws {Error} if the value is neither. The message never quotes it (R13).
+ * @throws {Error} if the value is neither a site id nor a URL. The message never quotes it
+ *   (R13).
  */
 export function storefrontUrl(hostname: string, site: string): string {
   const trimmed = site.trim();

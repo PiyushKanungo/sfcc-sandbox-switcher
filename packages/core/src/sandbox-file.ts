@@ -18,7 +18,7 @@ import {
 } from 'jsonc-parser';
 import { parseDwJson } from './dwjson';
 import { normalizeHostname } from './hostname';
-import { insertTopLevelProperty } from './json-edit';
+import { insertTopLevelProperty, setProperty } from './json-edit';
 import { serializeStorefronts, type Storefront } from './sandboxes';
 
 /** A sandbox as written to the file: no `source`, and only the fields the user set. */
@@ -278,8 +278,25 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
       stored = (value as string | boolean | null) ?? undefined;
     }
 
-    const edits = modify(result, ['sandboxes', index, field], stored, { formattingOptions });
-    result = applyEdits(result, edits);
+    // `modify()` reformats both halves of this: inserting a key reformats the property before
+    // it — and inside a one-line entry, the whole entry — while replacing a value reformats
+    // the value. Adding an `aliases` map to a compact `{ "id": "dev", … }` broke that line
+    // open, and updating one broke it open again. Splicing keeps the change to the bytes we
+    // mean to change.
+    if (stored === undefined) {
+      result = applyEdits(
+        result,
+        modify(result, ['sandboxes', index, field], stored, { formattingOptions }),
+      );
+    } else {
+      result = setProperty(result, ['sandboxes', index], field, stored, {
+        eol: text.includes('\r\n') ? '\r\n' : '\n',
+        indent: {
+          insertSpaces: formattingOptions.insertSpaces === true,
+          tabSize: formattingOptions.tabSize ?? 2,
+        },
+      });
+    }
   }
 
   writeListText(file, result);

@@ -39,7 +39,7 @@ export async function promptForStorefront(
   existing: readonly Storefront[],
 ): Promise<Storefront | undefined> {
   const site = await vscode.window.showInputBox({
-    title: 'Add a storefront — site id',
+    title: 'Add a site — site id',
     prompt: 'The site id as it appears in Business Manager. It applies to every sandbox.',
     placeHolder: 'RefArch',
     validateInput: (value) => {
@@ -48,7 +48,7 @@ export async function promptForStorefront(
         return 'Enter a site id.';
       }
       if (isStorefrontUrl(trimmed)) {
-        return 'Enter the site id, not an address. A sandbox reached through its own domain gets an alias instead.';
+        return 'Enter the site id, not a URL. A sandbox reached through its own domain gets an alias instead.';
       }
       // The message never quotes the value: this field takes free text (R13).
       if (!/^[A-Za-z0-9_-]+$/.test(trimmed)) {
@@ -65,7 +65,7 @@ export async function promptForStorefront(
 
   // Optional, and last, so leaving it blank costs one keystroke.
   const label = await vscode.window.showInputBox({
-    title: 'Add a storefront — name it (optional)',
+    title: 'Add a site — name it (optional)',
     prompt: 'What you call this storefront. Leave blank to show the site id.',
     placeHolder: 'US storefront',
   });
@@ -96,7 +96,7 @@ interface ManageItem extends vscode.QuickPickItem {
 /** What one turn of the storefront screen decided. */
 export type ManageResult =
   | { kind: 'add'; storefront: Storefront }
-  | { kind: 'set'; sites: Storefront[] };
+  | { kind: 'set'; sites: Storefront[]; removed: Storefront };
 
 /**
  * Add or remove the project's sites.
@@ -105,11 +105,13 @@ export type ManageResult =
  */
 export async function manageStorefronts(
   sites: readonly Storefront[],
+  /** Sandbox names holding an alias for a site, so removing one can say what it strands. */
+  aliasedBy: (site: string) => readonly string[] = () => [],
 ): Promise<ManageResult | undefined> {
   const items: ManageItem[] = [
     {
-      label: '$(add) Add a storefront…',
-      detail: 'A site id from Business Manager — available on every sandbox',
+      label: '$(add) Add a site…',
+      detail: 'A site id from Business Manager — the same on every sandbox',
       action: 'add',
     },
     ...sites.map((storefront) => {
@@ -124,7 +126,7 @@ export async function manageStorefronts(
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: 'Storefronts — the sites every sandbox can open',
+    title: 'Sites — what every sandbox can open',
     placeHolder: sites.length === 0 ? 'None configured yet' : `${sites.length} configured`,
   });
   if (picked === undefined) {
@@ -136,15 +138,57 @@ export async function manageStorefronts(
     return storefront === undefined ? undefined : { kind: 'add', storefront };
   }
 
+  const removed = picked.storefront;
+  if (removed === undefined) {
+    return undefined;
+  }
+
+  const confirmed = await vscode.window.showWarningMessage(
+    `Remove "${storefrontLabel(removed)}" from every sandbox?`,
+    {
+      modal: true,
+      detail: aliasWarning(removed.site, aliasedBy(removed.site)),
+    },
+    'Remove',
+  );
+  if (confirmed !== 'Remove') {
+    return undefined;
+  }
+
   return {
     kind: 'set',
-    sites: sites.filter((storefront) => storefront.site !== picked.storefront?.site),
+    sites: sites.filter((storefront) => storefront.site !== removed.site),
+    removed,
   };
 }
 
-interface AliasItem extends vscode.QuickPickItem {
-  site: string;
+/** Say what removing a site costs, naming the sandboxes whose alias it strands. */
+function aliasWarning(site: string, aliasedBy: readonly string[]): string {
+  const base = 'This removes the site from your list. Business Manager is untouched.';
+  return aliasedBy.length === 0
+    ? base
+    : `${base}
+
+Aliases for it on ${aliasedBy.join(', ')} stop being used. Clear them ` +
+      'from "Storefront alias…" on each of those sandboxes.';
 }
+
+interface AliasItem extends vscode.QuickPickItem {
+  /** Absent on the row that declines an alias. */
+  site: string | undefined;
+}
+
+/**
+ * What the alias question decided.
+ *
+ * `none` is a real answer and has its own row, because most sandboxes do not need an alias
+ * and Escape cannot mean "no thanks" in a chain where it abandons everything already
+ * answered. `needs-site` asks the caller to go and add a site first.
+ */
+export type AliasAnswer =
+  | { kind: 'set'; site: string; address: string }
+  | { kind: 'none' }
+  | { kind: 'needs-site' };
 
 /**
  * Ask which site an alias is for, and what the address is.
@@ -153,60 +197,90 @@ interface AliasItem extends vscode.QuickPickItem {
  * answer for RefArch?" rather than the much vaguer "what is this sandbox's URL?" — and an
  * alias can never name a site nothing else knows about.
  *
- * @returns the site and its address, or undefined if the user backed out. An empty address
- *   means "no alias for that site", which is how one is removed.
+ * @returns what was decided, or undefined if the user backed out. An empty address means
+ *   "no alias for that site", which is how one is removed.
  */
 export async function promptForAlias(
   sandbox: Sandbox,
   sites: readonly Storefront[],
-  /** Overrides the title, so the add-sandbox chain can number this step like its siblings. */
-  title?: string,
-): Promise<{ site: string; address: string } | undefined> {
-  if (sites.length === 0) {
-    void vscode.window.showInformationMessage(
-      'Add a storefront first — an alias is the address one sandbox answers on for a site.',
+  /** Prefixes the titles, so the add-sandbox chain can number this step like its siblings. */
+  stepPrefix?: string,
+): Promise<AliasAnswer | undefined> {
+  const current = sandbox.aliases ?? {};
+
+  // An alias whose site has since been removed from the project is still in the file, and
+  // this is the only screen that can reach it. Leaving it out made it unreachable except by
+  // hand-editing `sandboxes.json` — the exact act this extension exists to remove.
+  const orphaned = Object.keys(current).filter(
+    (site) => !sites.some((storefront) => storefront.site === site),
+  );
+
+  if (sites.length === 0 && orphaned.length === 0) {
+    const choice = await vscode.window.showInformationMessage(
+      'An alias is the URL one sandbox answers on for a site, so there has to be a site first.',
+      'Add a site…',
     );
-    return undefined;
+    return choice === 'Add a site…' ? { kind: 'needs-site' } : undefined;
   }
 
-  const current = sandbox.aliases ?? {};
-  const items: AliasItem[] = sites.map((storefront) => ({
-    label: storefrontLabel(storefront),
-    description: current[storefront.site],
-    detail:
-      current[storefront.site] === undefined
-        ? `Standard address on ${sandbox.hostname}`
-        : 'Has an alias on this sandbox',
-    site: storefront.site,
-  }));
+  const title = (suffix: string): string =>
+    stepPrefix ?? `Alias for ${sandboxLabel(sandbox)} — ${suffix}`;
 
-  // One site means one answer; asking which would be asking a question with no alternative.
-  const picked =
-    items.length === 1
-      ? items[0]
-      : await vscode.window.showQuickPick(items, {
-          title: title ?? `Alias for ${sandboxLabel(sandbox)} — which site?`,
-          placeHolder: 'An alias applies to this sandbox only',
-        });
+  const items: AliasItem[] = [
+    // First, and stated: "no alias" is the right answer for most sandboxes, and Escape is not
+    // a way to say it — in the add-sandbox chain Escape abandons everything answered so far.
+    {
+      label: 'No alias',
+      detail: `${sandboxLabel(sandbox)} answers on the standard address for every site`,
+      site: undefined,
+    },
+    ...sites.map((storefront) => ({
+      label: storefrontLabel(storefront),
+      description: current[storefront.site],
+      detail:
+        current[storefront.site] === undefined
+          ? `Standard address on ${sandbox.hostname}`
+          : 'Has an alias on this sandbox',
+      site: storefront.site,
+    })),
+    ...orphaned.map((site) => ({
+      label: site,
+      description: current[site],
+      detail: 'No longer a site in this project — choose it to remove the alias',
+      site,
+    })),
+  ];
+
+  const picked = await vscode.window.showQuickPick(items, {
+    title: title('which site?'),
+    placeHolder: 'An alias applies to this sandbox only',
+    matchOnDescription: true,
+  });
   if (picked === undefined) {
     return undefined;
   }
+  if (picked.site === undefined) {
+    return { kind: 'none' };
+  }
+  const site = picked.site;
 
   const address = await vscode.window.showInputBox({
-    title: title ?? `Alias for ${sandboxLabel(sandbox)} — ${picked.label}`,
-    prompt: `The address this sandbox answers on for ${picked.site}. Leave blank to use the standard one.`,
+    title: title(site),
+    prompt:
+      `The storefront URL this sandbox answers on for ${site}. Business Manager shows it ` +
+      'under SEO → Aliases. Leave blank to use the standard address.',
     placeHolder: 'https://dev-shop.example.com',
-    value: current[picked.site] ?? '',
+    value: current[site] ?? '',
     validateInput: (value) =>
       value.trim() === '' || isStorefrontUrl(value)
         ? undefined
-        : 'An alias must be a full address beginning with https:// or http://.',
+        : 'An alias must be a full URL beginning with https:// or http://.',
   });
   if (address === undefined) {
     return undefined;
   }
 
-  return { site: picked.site, address: address.trim() };
+  return { kind: 'set', site, address: address.trim() };
 }
 
 /** Apply one alias answer to a sandbox's map, removing the entry when the address is blank. */

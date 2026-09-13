@@ -14,8 +14,10 @@ import {
   type Sandbox,
   businessManagerUrl,
   credentialAccount,
+  loadSandboxes,
   logsUrl,
   sandboxLabel,
+  shortenHostname,
   projectSandboxListPath,
   setSharedStorefronts,
   storefrontAddress,
@@ -35,7 +37,7 @@ import {
   promptForStorefront,
   withAlias,
 } from './storefronts';
-import type { Session } from './session';
+import { type Session, configuredUserListPath } from './session';
 import { offerToReplaceActivePassword } from './update-password';
 
 /** What the caller should do afterwards. */
@@ -91,12 +93,12 @@ export async function openStorefrontFor(
     }
     // Saved without a confirmation. Choosing to add one *is* the answer to "keep this?".
     const saved = saveSites(session, [added]);
-    await openSite(sandbox, added, session);
+    await openSite(sandbox, added);
     return saved;
   }
 
   if (sites.length === 1) {
-    await openSite(sandbox, sites[0] as Storefront, session);
+    await openSite(sandbox, sites[0] as Storefront);
     return false;
   }
 
@@ -116,13 +118,13 @@ export async function openStorefrontFor(
       };
     }),
     {
-      label: '$(add) Add a storefront…',
-      detail: 'A site id from Business Manager — available on every sandbox',
+      label: '$(add) Add a site…',
+      detail: 'A site id from Business Manager — the same on every sandbox',
     },
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `${sandboxLabel(sandbox)} — which storefront?`,
+    title: `${sandboxLabel(sandbox)} — which site?`,
     matchOnDescription: true,
   });
   if (picked === undefined) {
@@ -130,7 +132,7 @@ export async function openStorefrontFor(
   }
 
   if (picked.storefront !== undefined) {
-    await openSite(sandbox, picked.storefront, session);
+    await openSite(sandbox, picked.storefront);
     return false;
   }
 
@@ -140,7 +142,7 @@ export async function openStorefrontFor(
   }
 
   const saved = saveSites(session, [...sites, added]);
-  await openSite(sandbox, added, session);
+  await openSite(sandbox, added);
   return saved;
 }
 
@@ -154,8 +156,12 @@ export async function setAliasFor(
   session: Session & { kind: 'ready' },
 ): Promise<boolean> {
   const answer = await promptForAlias(sandbox, session.sites);
-  if (answer === undefined) {
+  if (answer === undefined || answer.kind === 'none') {
     return false;
+  }
+  if (answer.kind === 'needs-site') {
+    // The dead end this replaces told you to go and do something else, with no way to do it.
+    return manageSharedStorefronts(session);
   }
 
   const aliases = withAlias(sandbox.aliases, answer.site, answer.address);
@@ -214,11 +220,7 @@ function sharedListFile(session: Session & { kind: 'ready' }): string {
 }
 
 /** Open one storefront at whatever address this sandbox answers on for it. */
-async function openSite(
-  sandbox: Sandbox,
-  storefront: Storefront,
-  _session: Session & { kind: 'ready' },
-): Promise<void> {
+async function openSite(sandbox: Sandbox, storefront: Storefront): Promise<void> {
   try {
     await vscode.env.openExternal(vscode.Uri.parse(storefrontAddress(sandbox, storefront)));
   } catch (error) {
@@ -295,8 +297,8 @@ export async function showSandboxActions(
       label: '$(link) Storefront alias…',
       detail:
         sandbox.aliases === undefined
-          ? `Set the address ${sandboxLabel(sandbox)} answers on for a site`
-          : `${Object.keys(sandbox.aliases).length} set on this sandbox`,
+          ? 'The URL this sandbox answers on for one of your sites'
+          : `${Object.keys(sandbox.aliases).length} set`,
       run: () => setAliasFor(sandbox, session),
     },
     {
@@ -317,7 +319,7 @@ export async function showSandboxActions(
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `${sandboxLabel(sandbox)} — ${sandbox.hostname}`,
+    title: `${sandboxLabel(sandbox)} — ${shortenHostname(sandbox.hostname)}`,
     placeHolder: 'What would you like to do?',
   });
   if (picked === undefined) {
@@ -354,25 +356,52 @@ export async function manageSharedStorefronts(
     return false;
   }
 
-  const result = await manageStorefronts(session.sites);
-  if (result === undefined) {
-    return false;
-  }
+  // Loops until the user leaves. Closing after one action meant building a three-site list
+  // cost three trips through the status bar.
+  let changed = false;
+  for (;;) {
+    const current = changed ? readSites(session) : session.sites;
+    const result = await manageStorefronts(current, (site) =>
+      session.sandboxes
+        .filter((sandbox) => sandbox.aliases?.[site] !== undefined)
+        .map((sandbox) => sandboxLabel(sandbox)),
+    );
+    if (result === undefined) {
+      return changed;
+    }
 
-  if (result.kind === 'add') {
-    const saved = saveSites(session, [...session.sites, result.storefront]);
-    if (saved) {
+    if (result.kind === 'add') {
+      if (!saveSites(session, [...current, result.storefront])) {
+        return changed;
+      }
       vscode.window.setStatusBarMessage(
         `$(check) Added ${storefrontLabel(result.storefront)} for every sandbox`,
         4000,
       );
+    } else {
+      if (!saveSites(session, result.sites)) {
+        return changed;
+      }
+      vscode.window.setStatusBarMessage(
+        `$(check) Removed ${storefrontLabel(result.removed)} from every sandbox`,
+        4000,
+      );
     }
-    return saved;
+    changed = true;
   }
+}
 
-  const saved = saveSites(session, result.sites);
-  if (saved) {
-    vscode.window.setStatusBarMessage('$(check) Updated the storefronts', 4000);
-  }
-  return saved;
+/**
+ * Re-read the site list mid-loop.
+ *
+ * The session is a snapshot taken when the command started, so the screen would otherwise
+ * show the list as it was before the last add.
+ */
+function readSites(session: Session & { kind: 'ready' }): Storefront[] {
+  return loadSandboxes({
+    projectDir: session.projectDir,
+    ...(configuredUserListPath() === undefined
+      ? {}
+      : { userListPath: configuredUserListPath() as string }),
+  }).sites;
 }

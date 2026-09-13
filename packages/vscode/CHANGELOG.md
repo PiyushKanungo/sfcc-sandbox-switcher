@@ -29,6 +29,23 @@ on a row's `⋯` menu, as an optional step when adding a sandbox, or through the
 the address to put that site back on the standard one. Storefronts can be named, and adding one
 no longer asks you to confirm keeping it — choosing to add it was the decision.
 
+**Adding a site or an alias never reflows the file around it.** Writing a field into a
+compact `{ "id": "dev", … }` entry used to break it across nine lines of a committed
+`sandboxes.json` — the third appearance of a trap this codebase had already fixed twice
+elsewhere, and it affected `codeVersion` and `protected` too, not only the new alias map. Both
+halves are spliced now, insert and replace, and the tests compare bytes rather than parsed
+values.
+
+**"No alias" is a row, not a gesture.** In the add-sandbox chain, Escape at the optional alias
+step abandoned everything already answered — so the only way to say "this one has no alias"
+threw away seven prompts. An alias whose site has since been removed from the project is also
+reachable again, rather than sitting in the file where no screen could see it.
+
+**Removing a site asks first, and says what it costs.** It writes to a file the whole team
+pulls, and it strands any alias set against that site — so it now confirms, names the
+sandboxes affected, and the list screen stays open so removing three sites is three keystrokes
+rather than three trips through the status bar.
+
 **The first run is no longer the worst moment in the product.** Opening a project with a
 `dw.json` and nothing saved used to show a question mark meaning "this may have been edited by
 hand" — an accusation aimed at somebody who had never used the tool — then a picker that did

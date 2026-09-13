@@ -73,7 +73,7 @@
       },
       {
         "command": "sfccSandboxSwitcher.clearCredential",
-        "title": "Clear Stored Password for Active Sandbox",
+        "title": "Forget Stored Password for Active Sandbox",
         "category": "SFCC Sandbox"
       },
       {
@@ -97,7 +97,7 @@
         "sfccSandboxSwitcher.statusBar.priority": {
           "type": "number",
           "default": 100,
-          "description": "Ordering within that side of the status bar. Higher numbers sit further left, and are less likely to be dropped when the bar runs out of room."
+          "description": "Ordering within the chosen side of the status bar. Higher numbers sit further left, and are less likely to be dropped when the bar runs out of room."
         },
         "sfccSandboxSwitcher.warnWhenDwJsonIsCommittable": {
           "type": "boolean",

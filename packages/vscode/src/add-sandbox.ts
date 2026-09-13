@@ -55,7 +55,10 @@ export async function saveActiveSandbox(session: Session & { kind: 'ready' }): P
     return;
   }
 
-  const destination = await chooseListFile(session, `Save ${id} — where should it be saved?`);
+  const destination = await chooseListFile(
+    session,
+    `Save ${shortenHostname(hostname)} — where should it be saved?  ·  step 2 of 2`,
+  );
   if (destination === undefined) {
     return;
   }
@@ -167,7 +170,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     prompt:
       'Leave blank to keep whatever code version dw.json already has. ' +
       'Set one only if this sandbox needs a different code version.',
-    placeHolder: 'usually leave blank',
+    placeHolder: 'version1',
   });
   if (codeVersion === undefined) {
     return;
@@ -190,18 +193,18 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
 
   let aliases: Record<string, string> | undefined;
   if (canAlias) {
-    // Most sandboxes answer on the standard address and need nothing here, so it is one
-    // Escape away — but the moment you are describing an instance is the moment you know
-    // whether it has its own domain.
+    // Most instances answer on the standard address, so "No alias" is a row rather than a
+    // gesture: Escape here would abandon everything already answered, which is not what
+    // somebody means when they have nothing to add.
     const answer = await promptForAlias(
       { id, hostname, protected: false, source: 'project' },
       session.sites,
-      stepTitle('storefront alias (optional)'),
+      stepTitle('alias (optional)'),
     );
     if (answer === undefined) {
       return;
     }
-    if (answer.address !== '') {
+    if (answer.kind === 'set' && answer.address !== '') {
       aliases = { [answer.site]: answer.address };
     }
   }

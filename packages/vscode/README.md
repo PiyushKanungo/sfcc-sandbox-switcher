@@ -99,7 +99,7 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 - **The pencil** on a row edits it.
 - **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, its
   storefront alias, forgetting its stored password, removing it from your list.
-- **Storefronts…** at the bottom of the picker manages the sites every sandbox can open. It
+- **Sites…** at the bottom of the picker manages the sites every sandbox can open. It
   sits there rather than on a row because it is not about one sandbox.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
 
@@ -121,7 +121,7 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
 | **SFCC Sandbox: Open Storefront** | Open a storefront for the active instance |
 | **SFCC Sandbox: Open Logs** | Open the active instance's WebDAV log directory |
-| **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
+| **SFCC Sandbox: Forget Stored Password for Active Sandbox** | Forget the keychain entry for the instance you are on |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
 
 ## Opening an instance in the browser
@@ -153,7 +153,7 @@ entry, unchanged:
 }
 ```
 
-Add one from **Storefronts…** at the bottom of the picker, or the first time you ask a row to
+Add one from **Sites…** at the bottom of the picker, or the first time you ask a row to
 open a storefront. You are asked for the site id and, optionally, a name — `RefArchGlobal` says
 little, "EU storefront" says what you are opening. Nothing asks you to confirm the save:
 choosing to add a storefront is already the decision to keep it.

@@ -430,3 +430,90 @@ describe('setSharedStorefronts', () => {
     expect(contents).toContain('\t"sites"');
   });
 });
+
+describe('updateSandbox keeps an entry’s layout', () => {
+  // Nothing asserted this before, which is how the alias writer shipped green while breaking
+  // a compact entry open across nine lines. These compare bytes, not parsed values.
+  const compact = [
+    '{',
+    '  "sandboxes": [',
+    '    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com", "username": "a@example.com" },',
+    '    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }',
+    '  ]',
+    '}',
+    '',
+  ].join('\n');
+
+  it('adds a field to a one-line entry without breaking the line', () => {
+    const file = listPath();
+    fs.writeFileSync(file, compact, 'utf8');
+
+    updateSandbox(file, 'dev', { aliases: { RefArch: 'https://dev-shop.example.com' } });
+
+    const contents = fs.readFileSync(file, 'utf8');
+    expect(contents).toContain(
+      '    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com", "username": "a@example.com", "aliases": { "RefArch": "https://dev-shop.example.com" } },',
+    );
+    // The entry nobody touched is byte-identical.
+    expect(contents).toContain(
+      '    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }',
+    );
+  });
+
+  it('replaces a value in a one-line entry without breaking the line either', () => {
+    // The worse half: `modify()` reformats the value it replaces, so updating an alias broke
+    // the line open even though the key was already there.
+    const file = listPath();
+    fs.writeFileSync(file, compact, 'utf8');
+    updateSandbox(file, 'dev', { aliases: { RefArch: 'https://a.example.com' } });
+    updateSandbox(file, 'dev', { aliases: { RefArch: 'https://b.example.com' } });
+
+    expect(fs.readFileSync(file, 'utf8')).toContain(
+      '"aliases": { "RefArch": "https://b.example.com" } },',
+    );
+  });
+
+  it('keeps a plain field on one line too', () => {
+    const file = listPath();
+    fs.writeFileSync(file, compact, 'utf8');
+
+    updateSandbox(file, 'dev', { codeVersion: 'version2' });
+
+    expect(fs.readFileSync(file, 'utf8')).toContain('"username": "a@example.com", "codeVersion": "version2" },');
+  });
+
+  it('keeps an expanded entry expanded', () => {
+    const file = listPath();
+    const expanded = [
+      '{',
+      '  "sandboxes": [',
+      '    {',
+      '      "id": "dev",',
+      '      "hostname": "abcd-001.dx.commercecloud.salesforce.com"',
+      '    }',
+      '  ]',
+      '}',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, expanded, 'utf8');
+
+    updateSandbox(file, 'dev', { aliases: { RefArch: 'https://dev-shop.example.com' } });
+
+    const contents = fs.readFileSync(file, 'utf8');
+    expect(contents).toContain('      "aliases": {\n        "RefArch": "https://dev-shop.example.com"\n      }');
+    expect(contents.startsWith('{\n  "sandboxes": [\n    {\n      "id": "dev",')).toBe(true);
+  });
+
+  it('preserves CRLF', () => {
+    const file = listPath();
+    fs.writeFileSync(
+      file,
+      '{\r\n  "sandboxes": [\r\n    { "id": "dev", "hostname": "abcd-001" }\r\n  ]\r\n}\r\n',
+      'utf8',
+    );
+
+    updateSandbox(file, 'dev', { aliases: { RefArch: 'https://dev-shop.example.com' } });
+
+    expect(fs.readFileSync(file, 'utf8')).not.toMatch(/[^\r]\n/);
+  });
+});
