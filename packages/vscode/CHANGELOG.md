@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.1
+## 0.6.0
 
 **The sandbox you are on sits at the top of the picker.** Every row carries actions that apply
 to that row — Business Manager, the logs, a storefront — and the instance you want those for is
