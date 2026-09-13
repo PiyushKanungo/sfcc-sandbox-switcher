@@ -98,10 +98,18 @@ Two places a sandbox can be saved, and the extension asks which you want:
 Project entries win on an id collision, so a team default cannot be silently shadowed by
 something on your machine.
 
-If your team has not adopted this extension, a project list will show up in everyone's source
-control as an untracked file. Either commit it, or hide it from git for yourself alone by
-adding `sandboxes.json` to `.git/info/exclude` — that file is local to your clone and is never
-shared.
+If your team has not adopted this extension yet, a project list is an untracked file sitting in
+your changes. The extension notices and asks, once, when it first creates one in a repository:
+
+> sandboxes.json will show up in your source control. Commit it to share this list with your
+> team, or keep it out of your changes if they do not use this extension.
+>
+> **Keep it out of my changes**  ·  **I will commit it**
+
+Choosing the first adds a line to `.git/info/exclude`, which git keeps inside your own clone
+and never shares — so the file stops appearing for you and nothing your team pulls is touched.
+`.gitignore` is deliberately left alone for that reason. When the team does adopt it, delete
+the line and commit the file.
 
 ## Finding things
 

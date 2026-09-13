@@ -17,7 +17,7 @@ import {
   type DwJsonExposure,
   type Sandbox,
   type Storefront,
-  checkDwJsonExposure,
+  checkGitExposure,
   loadSandboxes,
   locateDwJson,
   readDwJson,
@@ -117,7 +117,7 @@ export function readSession(): Session {
     sites: list.sites,
     ...(list.sitesFile === undefined ? {} : { sitesFile: list.sitesFile }),
     problems: list.problems.map((problem) => problem.message),
-    exposure: checkDwJsonExposure(located.path),
+    exposure: checkGitExposure(located.path),
   };
 
   if (active.hostname !== undefined) {

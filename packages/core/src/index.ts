@@ -29,7 +29,12 @@ export {
   storefrontUrl,
 } from './hostname';
 
-export { checkDwJsonExposure, type DwJsonExposure } from './git-exposure';
+export {
+  addLocalExclude,
+  checkGitExposure,
+  localExcludePath,
+  type DwJsonExposure,
+} from './git-exposure';
 
 export {
   addSandbox,

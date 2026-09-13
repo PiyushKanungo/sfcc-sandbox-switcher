@@ -58,6 +58,17 @@ one. `dev-shop.example.com` is now accepted and stored with the scheme, and the 
 what it will save while you type rather than rewriting your input silently. A scheme or path
 you type yourself is kept as entered.
 
+**A project list offers to stay out of your source control.** A project list is meant to be
+committed — that is what it is for. But the first person on a team to try this is left with an
+untracked file in their changes until the team adopts it, which is a nuisance and an accidental
+commit waiting to happen. So when one is first created inside a repository, the extension asks
+once: commit it, or keep it out of your changes. The second adds a line to `.git/info/exclude`,
+which git keeps inside your own clone — `.gitignore` is left alone on purpose, since editing it
+would change a file the whole team pulls.
+
+The exposure check also understands `.git/info/exclude` now, so a file hidden that way is no
+longer reported as exposed.
+
 **"Where should it be saved?" says what follows from each answer.** The rows named the two
 places — Personal and This project — without saying what that meant, so the choice came down
 to guesswork, and the wrong guess is the one that puts a new file in a team's repository. Each

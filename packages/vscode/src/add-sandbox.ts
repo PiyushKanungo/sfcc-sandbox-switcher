@@ -14,8 +14,11 @@
  */
 
 import {
+  addLocalExclude,
   addSandbox,
+  checkGitExposure,
   loadSandboxes,
+  projectSandboxListPath,
   normalizeHostname,
   shortenHostname,
 } from '@dw-json-manager/core';
@@ -257,6 +260,7 @@ function confirmSaved(
 
   if (reloaded.sandboxes.some((sandbox) => sandbox.id === id)) {
     vscode.window.setStatusBarMessage(`$(check) Added ${displayName}`, 4000);
+    void offerToExcludeList(destination, session);
     return;
   }
 
@@ -291,5 +295,56 @@ export async function offerToAdd(
   const choice = await vscode.window.showInformationMessage(message, 'Add a sandbox…');
   if (choice === 'Add a sandbox…') {
     await runAddSandbox(session);
+  }
+}
+
+/**
+ * Offer to keep a project list out of the developer's source control.
+ *
+ * A project list is meant to be committed — that is the point of it. But a developer is often
+ * the first person on their team to try this, and until the team adopts it, the file they just
+ * created is an untracked file in everybody's changes: nagging, easy to commit by accident,
+ * and awkward to explain in a review.
+ *
+ * Git already has the right place for "hide this in my clone only": `.git/info/exclude`, which
+ * is never shared. Offering that beats the alternatives — editing `.gitignore` would change a
+ * file the team pulls, and telling nobody leaves them to find the trick themselves.
+ *
+ * Asked once, only for a project list, only inside a repository, and only when nothing already
+ * covers the file. Committing it stays the default: this is the button, not the behaviour.
+ */
+async function offerToExcludeList(
+  destination: string,
+  session: Session & { kind: 'ready' },
+): Promise<void> {
+  if (destination !== projectSandboxListPath(session.projectDir)) {
+    return;
+  }
+
+  const exposure = checkGitExposure(destination);
+  if (exposure.kind !== 'exposed') {
+    return;
+  }
+
+  const choice = await vscode.window.showInformationMessage(
+    'sandboxes.json will show up in your source control. Commit it to share this list with ' +
+      'your team, or keep it out of your changes if they do not use this extension.',
+    'Keep it out of my changes',
+    'I will commit it',
+  );
+  if (choice !== 'Keep it out of my changes') {
+    return;
+  }
+
+  try {
+    addLocalExclude(exposure.repositoryRoot, 'sandboxes.json');
+    vscode.window.setStatusBarMessage(
+      '$(check) sandboxes.json hidden from git, in this clone only',
+      4000,
+    );
+  } catch (error) {
+    void vscode.window.showErrorMessage(
+      `Could not update .git/info/exclude: ${(error as Error).message}`,
+    );
   }
 }

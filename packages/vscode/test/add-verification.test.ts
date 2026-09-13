@@ -186,3 +186,79 @@ describe('choosing where a sandbox is saved', () => {
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
   });
 });
+
+describe('a project list in a repository', () => {
+  it('offers to keep itself out of your changes, and does it in your clone only', async () => {
+    // A project list is meant to be committed. But the first person on a team to try this is
+    // left with an untracked file in everybody's changes until the team adopts it.
+    const dir = makeWorkspace();
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    activateExtension();
+
+    responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+    responses.informationMessage.push('Keep it out of my changes');
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    // Written where git keeps per-clone rules, which is never shared.
+    expect(fs.readFileSync(path.join(dir, '.git', 'info', 'exclude'), 'utf8')).toContain(
+      'sandboxes.json',
+    );
+    // And nothing the team pulls was touched.
+    expect(fs.existsSync(path.join(dir, '.gitignore'))).toBe(false);
+  });
+
+  it('does nothing when you say you will commit it', async () => {
+    const dir = makeWorkspace();
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    activateExtension();
+
+    responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+    responses.informationMessage.push('I will commit it');
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    expect(fs.existsSync(path.join(dir, '.git', 'info', 'exclude'))).toBe(false);
+  });
+
+  it('does not ask when the list is personal', async () => {
+    // Nothing in a home directory is in anybody's source control.
+    const dir = makeWorkspace();
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    activateExtension();
+
+    responses.inputBox.push('efgh-009', 'mine', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Personal')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    expect(mock.shown.informationActions.flat()).not.toContain('Keep it out of my changes');
+  });
+
+  it('does not ask outside a repository', async () => {
+    const dir = makeWorkspace();
+    activateExtension();
+
+    responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    expect(mock.shown.informationActions.flat()).not.toContain('Keep it out of my changes');
+    expect(fs.existsSync(path.join(dir, '.git'))).toBe(false);
+  });
+});

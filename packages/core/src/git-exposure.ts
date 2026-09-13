@@ -1,9 +1,11 @@
 /**
- * Is `dw.json` exposed to version control? (R14)
+ * Is a file exposed to version control? (R14)
  *
- * `dw.json` necessarily holds the Business Manager password in plaintext, so the realistic
- * way a credential becomes public is a committed connection file. This is the one exposure
- * the tool cannot prevent on the user's behalf, which makes warning about it worthwhile.
+ * Written for `dw.json`, which necessarily holds the Business Manager password in plaintext,
+ * so the realistic way a credential becomes public is a committed connection file. The same
+ * question applies to the `sandboxes.json` this extension creates, for the opposite reason:
+ * it holds no secret, but a team that has not adopted the tool does not want an untracked
+ * file sitting in their changes for ever.
  *
  * Evaluated by reading `.gitignore` rather than by running `git`. The extension must take no
  * privileged action on a managed laptop (PRD §7.1), and spawning a process is exactly what
@@ -22,6 +24,43 @@ export type DwJsonExposure =
   | { kind: 'ignored'; rule: string; ignoreFile: string }
   /** Inside a repository with no rule covering the file — the password can be committed. */
   | { kind: 'exposed'; repositoryRoot: string };
+
+/**
+ * Where git keeps per-clone ignore rules.
+ *
+ * Never committed and never shared, which is what makes it the right place to keep a file out
+ * of one person's changes without touching anything their team pulls.
+ */
+export function localExcludePath(repositoryRoot: string): string {
+  return path.join(repositoryRoot, '.git', 'info', 'exclude');
+}
+
+/**
+ * Add a rule to this clone's private exclude file.
+ *
+ * Creates the file and its directory when they are missing, which is normal in a fresh clone,
+ * and leaves whatever is already there alone.
+ */
+export function addLocalExclude(repositoryRoot: string, rule: string): void {
+  const file = localExcludePath(repositoryRoot);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+
+  let existing = '';
+  try {
+    existing = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
+  }
+
+  if (existing.split(/\r?\n/).some((line) => line.trim() === rule)) {
+    return;
+  }
+
+  const separator = existing === '' || existing.endsWith('\n') ? '' : '\n';
+  fs.writeFileSync(file, `${existing}${separator}${rule}\n`, 'utf8');
+}
 
 /** Find the working-tree root by walking up for `.git` (a directory, or a file in worktrees). */
 function findRepositoryRoot(startDir: string): string | undefined {
@@ -126,8 +165,8 @@ function evaluateIgnoreFile(
  * `.gitignore` files are evaluated from the repository root downwards, so a rule nearer the
  * file wins — matching git's own precedence.
  */
-export function checkDwJsonExposure(dwJsonPath: string): DwJsonExposure {
-  const absolute = path.resolve(dwJsonPath);
+export function checkGitExposure(filePath: string): DwJsonExposure {
+  const absolute = path.resolve(filePath);
   const repositoryRoot = findRepositoryRoot(path.dirname(absolute));
 
   if (repositoryRoot === undefined) {
@@ -146,6 +185,17 @@ export function checkDwJsonExposure(dwJsonPath: string): DwJsonExposure {
   }
 
   let decision: { ignored: boolean; rule: string; ignoreFile: string } | undefined;
+
+  // `.git/info/exclude` first, because a `.gitignore` rule outranks it — gitignore(5) lists
+  // the working-tree files above it in precedence. Reading it matters for the file this
+  // extension creates: a team that has not adopted the tool wants the list out of their
+  // changes without editing a file everybody pulls, and this is where git puts that.
+  const localExclude = localExcludePath(repositoryRoot);
+  const fromRoot = path.relative(repositoryRoot, absolute).split(path.sep).join('/');
+  const excluded = evaluateIgnoreFile(localExclude, fromRoot);
+  if (excluded !== undefined) {
+    decision = { ...excluded, ignoreFile: localExclude };
+  }
 
   for (const directory of directories) {
     const ignoreFile = path.join(directory, '.gitignore');
