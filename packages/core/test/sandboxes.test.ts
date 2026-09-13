@@ -3,6 +3,7 @@ import {
   loadSandboxes,
   projectSandboxListPath,
   resolveActive,
+  isOwnStorefront,
   sandboxLabel,
   storefrontsFor,
   userSandboxListPath,
@@ -335,23 +336,55 @@ describe('storefronts shared by the whole list', () => {
     }
   });
 
-  it('are overridden entirely by a sandbox that declares its own', () => {
-    // Overriding rather than merging keeps the question answerable: either this sandbox's
-    // storefronts are the shared ones, or they are exactly what it lists.
+  it('are added to by a sandbox with its own, not replaced', () => {
+    // An alias is the case that forces this: dev's own domain has to appear *alongside* the
+    // project's site ids, because both are real on dev. Replacing would mean adding an alias
+    // silently hid every shared site on that instance.
     const { homeDir, projectDir } = setup({
       project: {
         sites: ['RefArch'],
         sandboxes: [
           sandbox('dev', 'abcd-001'),
-          sandbox('experiment', 'abcd-002', { sites: ['NewSite'] }),
+          sandbox('qa', 'abcd-002', { sites: ['https://qa-shop.example.com'] }),
         ],
       },
     });
 
     const list = loadSandboxes({ homeDir, projectDir });
-    const [dev, experiment] = list.sandboxes;
+    const [dev, qa] = list.sandboxes;
     expect(storefrontsFor(dev!, list.sites)).toEqual([{ site: 'RefArch' }]);
-    expect(storefrontsFor(experiment!, list.sites)).toEqual([{ site: 'NewSite' }]);
+    expect(storefrontsFor(qa!, list.sites)).toEqual([
+      { site: 'https://qa-shop.example.com' },
+      { site: 'RefArch' },
+    ]);
+  });
+
+  it('let a sandbox refine a shared site rather than listing it twice', () => {
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: [{ site: 'RefArch', label: 'Storefront' }],
+        sandboxes: [sandbox('dev', 'abcd-001', { sites: [{ site: 'RefArch', label: 'Dev store' }] })],
+      },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(storefrontsFor(list.sandboxes[0]!, list.sites)).toEqual([
+      { site: 'RefArch', label: 'Dev store' },
+    ]);
+  });
+
+  it('knows which of a sandbox’s storefronts are its own', () => {
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: ['RefArch'],
+        sandboxes: [sandbox('qa', 'abcd-002', { sites: ['https://qa-shop.example.com'] })],
+      },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    const qa = list.sandboxes[0]!;
+    expect(isOwnStorefront(qa, { site: 'https://qa-shop.example.com' })).toBe(true);
+    expect(isOwnStorefront(qa, { site: 'RefArch' })).toBe(false);
   });
 
   it('take the project list over a personal one, like entries do', () => {

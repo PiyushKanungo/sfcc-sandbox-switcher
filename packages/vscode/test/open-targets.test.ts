@@ -260,21 +260,52 @@ describe('a storefront that is not configured yet', () => {
     expect(shown.openedExternal).toEqual([]);
   });
 
-  it('takes a URL through the URL branch', async () => {
-    // The two branches validate differently, so each needs its own path exercised.
+  it('saves a URL to that sandbox alone, because an alias is one host', async () => {
+    // The two branches validate differently and are stored differently, so each needs its
+    // own path exercised. A shared alias would make the qa row open production.
     const dir = makeWorkspace([
       { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+      { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
     ]);
     activateExtension();
 
     openMenu('dev', 'Open storefront');
-    enterStorefront('Full URL', 'https://shop.example.com', 'US storefront');
+    enterStorefront('Full URL', 'https://dev-shop.example.com', 'Dev storefront');
     await runPicker();
 
-    expect(shown.openedExternal.join(' ')).toBe('https://shop.example.com');
-    expect(readList(dir).sites).toEqual([
-      { site: 'https://shop.example.com', label: 'US storefront' },
+    expect(shown.openedExternal.join(' ')).toBe('https://dev-shop.example.com');
+
+    const list = readList(dir);
+    expect(list.sites).toBeUndefined();
+    expect(list.sandboxes[0]?.sites).toEqual([
+      { site: 'https://dev-shop.example.com', label: 'Dev storefront' },
     ]);
+    // qa is untouched, so its row cannot open dev's domain.
+    expect(list.sandboxes[1]?.sites).toBeUndefined();
+  });
+
+  it('still shows the shared site ids on a sandbox that has its own alias', async () => {
+    const dir = makeWorkspace(
+      [
+        {
+          id: 'dev',
+          hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+          sites: ['https://dev-shop.example.com'],
+        },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string; description?: string }>) =>
+      items.find((item) => item.label.includes('RefArch')),
+    );
+    await runPicker();
+
+    // Both are offered; adding the alias did not hide the project's sites.
+    expect(shown.openedExternal.join(' ')).toContain('Sites-RefArch-Site');
+    expect(readList(dir).sandboxes[0]?.sites).toEqual(['https://dev-shop.example.com']);
   });
 
   it('appends to the sites already there rather than replacing them', async () => {
@@ -471,10 +502,10 @@ describe('adding a storefront from the picker', () => {
 
     expect(shown.openedExternal.join(' ')).toContain('Sites-RefArchUK-Site');
 
-    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
-      sandboxes: Array<{ sites?: string[] }>;
-    };
-    expect(list.sandboxes[0]?.sites).toEqual(['RefArch', 'RefArchGlobal', 'RefArchUK']);
+    // A site id joins the shared list: it means the same thing on every instance.
+    const list = readList(dir);
+    expect(list.sites).toEqual(['RefArchUK']);
+    expect(list.sandboxes[0]?.sites).toEqual(['RefArch', 'RefArchGlobal']);
     // No "remember this?" prompt was shown.
     expect(shown.information.join(' ')).not.toContain('Remember this storefront');
   });
@@ -623,7 +654,7 @@ describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
     expect(list.sandboxes[0]?.sites).toBeUndefined();
   });
 
-  it('hands a sandbox back to the shared list', async () => {
+  it('drops a sandbox’s own storefronts, leaving the shared ones', async () => {
     const dir = makeWorkspace(
       [
         {
@@ -644,7 +675,7 @@ describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
       items.find((item) => item.label === 'Storefronts'),
     );
     responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Use the shared storefronts')),
+      items.find((item) => item.label.includes('Remove all of this sandbox')),
     );
     await runPicker();
 

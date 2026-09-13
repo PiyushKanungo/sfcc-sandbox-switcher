@@ -164,25 +164,44 @@ there rather than on a sandbox's `⋯` menu because the list is not about one sa
 reason the password key sits in the title bar. Opening a storefront stays on the row, since
 that part genuinely is per-sandbox: it opens on that instance.
 
-### When one sandbox really is different
+### Aliases, and anything else that belongs to one instance
 
-Occasionally an instance hosts something the others do not — someone trying a new site on one
-box. Open the **pencil** on that row and choose **Storefronts**: anything added there belongs to
-that entry alone, and the entry stops inheriting the shared list entirely.
+A site id and an alias are different kinds of fact. `RefArch` is `RefArch` wherever the project
+is deployed, so it is shared. A domain is not: `shop.example.com` is one box, and dev's alias is
+a different host entirely — a shared URL would mean the row for `qa` opening production.
+
+So the kind you pick decides where it is saved, and the prompt says so as you pick it:
+
+| You enter | Saved to | Because |
+|---|---|---|
+| **Site id** | the whole list | it means the same thing on every instance |
+| **Full URL** | that sandbox only | a domain resolves to exactly one |
+
+A sandbox's own storefronts are shown **in addition to** the shared ones, not instead of them,
+so adding dev's alias does not hide the project's sites on dev:
 
 ```json
 {
-  "sites": ["RefArch"],
+  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
   "sandboxes": [
-    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" },
-    { "id": "trial", "hostname": "abcd-002.dx.commercecloud.salesforce.com", "sites": ["NewSite"] }
+    {
+      "id": "dev",
+      "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+      "sites": [{ "site": "https://dev-shop.example.com", "label": "Dev storefront" }]
+    },
+    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
   ]
 }
 ```
 
-`trial` shows `NewSite` and nothing else. Overriding rather than merging keeps the question
-answerable: either a sandbox's storefronts are the shared ones, or they are exactly what it
-lists. The same screen has **Use the shared storefronts instead**, which drops the override.
+`dev` offers three storefronts — its own domain, plus both shared site ids, with its own marked
+as *this sandbox*. `qa` offers the two shared ones, resolved against its own hostname. Naming a
+shared site in a sandbox's own list refines it rather than duplicating it, so one instance can
+give a site a different label or reach it through a different address.
+
+The **pencil** on a row, under **Storefronts**, edits that sandbox's own list directly —
+including **Remove all of this sandbox's own storefronts**, which leaves the shared ones in
+place.
 
 ## Settings
 

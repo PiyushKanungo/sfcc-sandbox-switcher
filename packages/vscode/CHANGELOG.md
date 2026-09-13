@@ -31,10 +31,20 @@ It is at the picker's level rather than on a sandbox's `⋯` menu because the li
 one sandbox — the same reason the password key sits in the title bar. Opening a storefront
 stays on the row: that part genuinely is per-sandbox.
 
-**One sandbox can still differ.** The pencil's *Storefronts* field edits that entry alone, and
-an entry with its own list stops inheriting the shared one — with *Use the shared storefronts
-instead* to hand it back. Existing per-sandbox `sites` keep working exactly as before; nothing
-needs migrating.
+**An alias stays with the instance it belongs to.** A site id and a domain are different kinds
+of fact: `RefArch` is `RefArch` everywhere, but `shop.example.com` is one box. So entering a
+**site id** saves it for the whole list, and entering a **full URL** saves it for that sandbox
+alone — otherwise the row for `qa` would have opened production. The prompt says which is
+happening as you pick.
+
+A sandbox's own storefronts are shown *in addition to* the shared ones, so adding dev's alias
+does not hide the project's sites on dev, and its rows are marked *this sandbox*. Naming a
+shared site in a sandbox's own list refines it rather than duplicating it. The pencil's
+*Storefronts* field edits that entry directly, with *Remove all of this sandbox's own
+storefronts* to clear it.
+
+Existing per-sandbox `sites` keep working; they are now additive rather than replacing the
+shared list, which only matters if you had both.
 
 ## 0.6.1
 

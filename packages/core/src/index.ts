@@ -41,6 +41,7 @@ export {
 
 export {
   CONFIG_DIR_ENV_VAR,
+  isOwnStorefront,
   loadSandboxListFile,
   loadSandboxes,
   projectSandboxListPath,

@@ -61,10 +61,10 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       field: 'sites',
       label: 'Storefronts',
       description:
-        sandbox.sites === undefined ? 'shared' : `${sandbox.sites.length} on this sandbox`,
+        sandbox.sites === undefined ? 'shared only' : `${sandbox.sites.length} of its own`,
       detail:
         sandbox.sites === undefined
-          ? 'Uses the shared list — add one here to give this sandbox its own'
+          ? 'Shows the shared list — add an alias here for this instance alone'
           : sandbox.sites.map((storefront) => storefrontLabel(storefront)).join(' · '),
       clearable: false,
     },

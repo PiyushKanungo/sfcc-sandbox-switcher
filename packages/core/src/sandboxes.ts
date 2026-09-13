@@ -42,16 +42,17 @@ export interface Sandbox {
   /** Business Manager username; keys the keychain entry together with the hostname. */
   username?: string;
   /**
-   * Storefronts declared **on this entry**, overriding the list's shared ones.
+   * Storefronts belonging to **this instance**, shown in addition to the list's shared ones.
    *
-   * Usually absent. A project's sites are a property of the project, not of the instance it
-   * happens to be deployed to, so they live once at the top of the list file and every
-   * sandbox inherits them. This field is the exception: an instance that genuinely hosts
-   * something different — somebody trying a new site on one box — says so here, and then
-   * inherits nothing.
+   * This is where an alias goes. A site id is a project fact — `RefArch` is `RefArch`
+   * wherever the project is deployed — but a domain is an instance fact: `shop.example.com`
+   * is one box, and dev's alias is a different host entirely. Sharing a URL across every
+   * sandbox would mean the row for `qa` opening production.
    *
-   * Overriding rather than merging keeps the question answerable: either this sandbox's
-   * storefronts are the shared ones, or they are exactly what it lists.
+   * Added to rather than replacing the shared list, because that is what the alias case
+   * needs: dev shows the project's site ids *and* dev's own domain. An entry that should not
+   * show a shared site is handled by removing it from the shared list, which is rare enough
+   * to be worth the simpler rule here.
    */
   sites?: Storefront[];
   /** Require confirmation before switching here (R12). */
@@ -83,12 +84,26 @@ export interface SandboxList {
 }
 
 /**
- * The storefronts that apply to one sandbox.
+ * The storefronts that apply to one sandbox: the shared ones, plus its own.
  *
- * Its own list when it declares one, the shared list otherwise.
+ * Additive rather than either/or. The shared list holds site ids, which mean the same thing
+ * on every instance; a sandbox's own list holds the things that do not travel — chiefly an
+ * alias, which points at exactly one host. A developer on dev wants both: the project's
+ * sites, and dev's domain.
+ *
+ * A site named in both is listed once, with the sandbox's own entry winning so a local name
+ * or a local alias can refine a shared one.
  */
 export function storefrontsFor(sandbox: Sandbox, shared: Storefront[]): Storefront[] {
-  return sandbox.sites ?? shared;
+  const own = sandbox.sites ?? [];
+  const ownSites = new Set(own.map((storefront) => storefront.site));
+
+  return [...own, ...shared.filter((storefront) => !ownSites.has(storefront.site))];
+}
+
+/** True when this storefront belongs to the sandbox itself rather than the shared list. */
+export function isOwnStorefront(sandbox: Sandbox, storefront: Storefront): boolean {
+  return (sandbox.sites ?? []).some((own) => own.site === storefront.site);
 }
 
 /** What to show for a storefront in a list: its name if it has one, otherwise what it is. */

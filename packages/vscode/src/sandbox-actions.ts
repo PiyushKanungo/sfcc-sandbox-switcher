@@ -14,7 +14,9 @@ import {
   type Sandbox,
   businessManagerUrl,
   credentialAccount,
+  isOwnStorefront,
   logsUrl,
+  isStorefrontUrl,
   sandboxLabel,
   setSharedStorefronts,
   storefrontLabel,
@@ -80,13 +82,13 @@ async function openStorefront(
   const sites = storefrontsFor(sandbox, session.sites);
 
   if (sites.length === 0) {
-    const added = await promptForStorefront(sandbox.hostname);
+    const added = await promptForStorefront(sandbox);
     if (added === undefined) {
       return false;
     }
     // Saved without a confirmation. Choosing to add one *is* the answer to "keep this?", and
     // the toast that used to ask sat in the corner where it was ignored anyway.
-    const saved = saveStorefront(sandbox, [added], session);
+    const saved = saveAddedStorefront(sandbox, added, session);
     await openSite(sandbox, added, session);
     return saved;
   }
@@ -102,7 +104,18 @@ async function openStorefront(
   }
 
   const items: StorefrontItem[] = [
-    ...sites.map((storefront) => ({ ...describeStorefront(storefront), storefront })),
+    ...sites.map((storefront) => {
+      const described = describeStorefront(storefront);
+      return {
+        ...described,
+        // Which are this instance's own matters here: an alias goes somewhere the shared
+        // site ids do not, so the row says whose it is.
+        description: isOwnStorefront(sandbox, storefront)
+          ? `${described.description} · this sandbox`
+          : described.description,
+        storefront,
+      };
+    }),
     // The same place the sandbox picker keeps its own "Add…": at the bottom of the list you
     // are already looking at, rather than behind a menu you have to know about.
     {
@@ -126,7 +139,7 @@ async function openStorefront(
     return false;
   }
 
-  const added = await promptForStorefront(sandbox.hostname);
+  const added = await promptForStorefront(sandbox);
   if (added === undefined) {
     return false;
   }
@@ -135,31 +148,33 @@ async function openStorefront(
     return false;
   }
 
-  const saved = saveStorefront(sandbox, [...sites, added], session);
+  const saved = saveAddedStorefront(sandbox, added, session);
   await openSite(sandbox, added, session);
   return saved;
 }
 
 /**
- * Write a storefront list back.
+ * Store a newly added storefront, in the place its kind belongs.
  *
- * Where it goes follows what the sandbox is already doing: an entry with its own list keeps
- * editing that, and everything else edits the list shared by every sandbox. `null` clears an
- * entry's own list so it inherits again.
+ * A site id goes to the shared list: it means the same thing on every instance, and the whole
+ * point of sharing them is that you answer once. A URL goes to this sandbox alone, because a
+ * domain resolves to one host — putting `shop.example.com` on the shared list would make the
+ * `qa` row open production, which is exactly the kind of quiet wrong-instance mistake this
+ * extension exists to prevent.
  *
- * @returns true when the file changed.
+ * @returns true when a file changed.
  */
-function saveStorefront(
+function saveAddedStorefront(
   sandbox: Sandbox,
-  sites: Storefront[] | null,
+  added: Storefront,
   session: Session & { kind: 'ready' },
 ): boolean {
   const file = listFileFor(sandbox, session);
   try {
-    if (sandbox.sites !== undefined) {
-      return updateSandbox(file, sandbox.id, { sites: sites === null || sites.length === 0 ? null : sites });
+    if (isStorefrontUrl(added.site)) {
+      return updateSandbox(file, sandbox.id, { sites: [...(sandbox.sites ?? []), added] });
     }
-    setSharedStorefronts(file, sites);
+    setSharedStorefronts(file, [...session.sites, added]);
     return true;
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);

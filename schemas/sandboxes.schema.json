@@ -14,7 +14,7 @@
     },
     "sites": {
       "type": "array",
-      "description": "Storefronts shared by every sandbox in this list. A project's sites are the same wherever it is deployed, so they are declared once here; a sandbox that genuinely hosts something different overrides them with its own \"sites\".",
+      "description": "Storefronts shared by every sandbox in this list. A project's site ids are the same wherever it is deployed, so they are declared once here. A sandbox reached through its own domain adds that alias to its own \"sites\" instead.",
       "items": {
         "$ref": "#/definitions/storefront"
       }
@@ -62,7 +62,7 @@
         },
         "sites": {
           "type": "array",
-          "description": "Storefronts on this instance, replacing the list's shared ones entirely. Usually absent: sites belong to the project rather than to the box it is deployed to.",
+          "description": "Storefronts belonging to this instance, shown in addition to the list's shared ones. This is where an alias goes: a site id means the same thing on every instance, but a domain resolves to exactly one, so sharing a URL would make this sandbox's row open another instance.",
           "items": {
             "$ref": "#/definitions/storefront"
           }
@@ -131,8 +131,7 @@
           "username": "first.last@example.com",
           "protected": false,
           "sites": [
-            "RefArch",
-            "RefArchGlobal"
+            "https://dev-shop.example.com"
           ]
         },
         {
