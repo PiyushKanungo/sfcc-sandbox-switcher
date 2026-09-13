@@ -116,9 +116,10 @@ describe('forgetting every stored password', () => {
     expect(secrets.secrets.size).toBe(3);
   });
 
-  it('leaves dw.json alone', async () => {
-    // Forgetting a stored password does not change where uploads go, and rewriting the
-    // connection file would suggest otherwise.
+  it('leaves dw.json alone unless the re-entry offer is accepted', async () => {
+    // Forgetting removes stored copies; it does not rewrite the connection file. The password
+    // already in dw.json stays there, which is why the active instance gets an explicit offer
+    // to replace it rather than being left silently stale.
     const dir = makeWorkspace();
     const secrets = activateExtension();
     await storeAll(secrets);
@@ -213,5 +214,77 @@ describe('no password is ever echoed', () => {
       ...shown.statusMessages,
     ].join(' ');
     expect(everythingShown).not.toContain(CANARY);
+  });
+});
+
+describe('the instance you are pointed at right now', () => {
+  // dw.json carries its own copy of the password and Prophet reads it from there, so a
+  // rotation breaks uploads before this command is ever run. Forgetting does not make that
+  // worse, but the active instance is the one case a switch cannot fix — the developer is
+  // already on it — so it is offered directly.
+
+  it('offers to re-enter its password, and says why', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    responses.informationMessage.push('Later');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    const shownText = shown.information.join(' ');
+    expect(shownText).toContain('dev');
+    expect(shownText).toContain('dw.json');
+  });
+
+  it('writes the new password to dw.json when accepted', async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    responses.informationMessage.push('Enter it now');
+    responses.inputBox.push('the-new-password');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    const written = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+    expect(written).toContain('"password": "the-new-password"');
+    // Everything else in the file is untouched, as with any other write.
+    expect(written).toContain('"cartridge": ["app_storefront"]');
+    expect(written).toContain('"code-version": "version1"');
+
+    // And it is stored, so the next switch back does not ask again.
+    expect(secrets.secrets.get(account(USER, 'abcd-001'))).toBe('the-new-password');
+  });
+
+  it('leaves dw.json alone when the offer is declined', async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+    const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    responses.informationMessage.push('Later');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
+    expect(secrets.secrets.size).toBe(0);
+  });
+
+  it('does not offer when the active instance had no stored password', async () => {
+    // Nothing was forgotten for it, so there is nothing to put back.
+    makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(account(USER, 'abcd-002'), 'expired');
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(shown.information.join(' ')).not.toContain('Enter it now');
+    expect(shown.information.join(' ')).toContain('next switch');
   });
 });

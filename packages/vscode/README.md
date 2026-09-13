@@ -129,7 +129,13 @@ instances that quietly fail to upload.
 **Forget all stored passwords** removes them instead, so the next switch to each sandbox asks
 again. More typing, spread across the days you actually visit each instance, but it cannot
 store a wrong value and it is the only option that copes with instances whose passwords have
-diverged. It does not touch `dw.json`.
+diverged.
+
+Worth knowing what it does and does not do: `dw.json` keeps the password it already has, and
+Prophet reads it from there — so uploads carry on using the old one until it is replaced. That
+is true from the moment your password is rotated, before you run anything here. Because the
+instance you are currently on is the one case a switch cannot fix, it offers to take the new
+password straight away; every other sandbox asks on the next switch.
 
 Each instance keeps its own keychain entry rather than sharing one. Writing the same value to
 several entries costs nothing and means forgetting one instance does not forget the rest.

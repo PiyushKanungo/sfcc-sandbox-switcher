@@ -312,8 +312,15 @@ export const window = {
     return state.saveDialogResult === undefined ? undefined : Uri.file(state.saveDialogResult);
   },
 
-  async showInformationMessage(message: string, ...actions: string[]): Promise<string | undefined> {
-    shown.information.push(message);
+  async showInformationMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
+    // An options object may carry detail text, which is shown to the user like any other
+    // string and so is recorded for the canary tests.
+    const options = rest[0] as { detail?: string } | undefined;
+    const hasOptions = typeof options === 'object' && options !== null;
+    const detail = hasOptions && typeof options.detail === 'string' ? ` ${options.detail}` : '';
+    shown.information.push(message + detail);
+
+    const actions = (hasOptions ? rest.slice(1) : rest) as string[];
     // Only messages that offer actions can be answered; the rest are notifications.
     return actions.length === 0 ? undefined : responses.informationMessage.shift();
   },

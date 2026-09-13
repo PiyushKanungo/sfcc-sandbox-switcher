@@ -12,7 +12,12 @@ instances that quietly fail to upload with nothing pointing at the cause.
 Forgetting removes the stored passwords instead, so the next switch to each sandbox asks
 again. More typing, spread across the days you actually visit each one — but it cannot store a
 wrong value, it needs no knowledge of the new password, and it is the only option that copes
-with instances whose passwords have diverged. It leaves `dw.json` alone.
+with instances whose passwords have diverged.
+
+`dw.json` keeps the password it already holds, and Prophet reads it from there, so uploads use
+the old one until it is replaced — which is true from the moment the password is rotated,
+before anything here is run. The instance you are currently on is the one case a switch cannot
+resolve, so it offers to take the new password immediately; the rest ask on the next switch.
 
 The confirmation names the accounts affected and counts only passwords that actually exist,
 rather than the size of your sandbox list.

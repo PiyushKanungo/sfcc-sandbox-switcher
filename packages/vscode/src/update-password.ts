@@ -231,7 +231,7 @@ export async function forgetAllPasswords(
 
 ` +
         'You will be asked for the password again the next time you switch to each one. ' +
-        'Nothing else changes, and dw.json is not touched.',
+        'dw.json keeps the password it already has, so uploads use that until you re-enter it.',
     },
     'Forget them',
   );
@@ -243,12 +243,72 @@ export async function forgetAllPasswords(
     await secrets.delete(credentialAccount(account.username, account.sandbox.hostname));
   }
 
+  // The instance the developer is pointed at right now is the one whose uploads are about to
+  // fail, and it is the only one they cannot fix by switching to it — they are already there.
+  // Everything else gets its prompt naturally on the next switch.
+  const active = stored.find((account) => account.sandbox.hostname === session.hostname);
+  if (active !== undefined) {
+    await offerToReenterActive(active, session, secrets, stored.length);
+    return true;
+  }
+
   void vscode.window.showInformationMessage(
     stored.length === 1
       ? 'Forgot 1 stored password. You will be asked for it on the next switch.'
       : `Forgot ${stored.length} stored passwords. You will be asked for each on the next switch.`,
   );
   return true;
+}
+
+/**
+ * Offer to re-enter the password for the instance currently in use.
+ *
+ * `dw.json` carries its own copy of the password and Prophet reads it from there, so a
+ * rotation breaks uploads the moment it happens — before this command is ever run. Clearing
+ * the keychain does not make that worse, but it does not fix it either, and the active
+ * instance is the one case a switch cannot resolve, because the developer is already on it.
+ *
+ * Offered rather than forced: someone who has just asked to forget everything may not have
+ * the new password to hand yet.
+ */
+async function offerToReenterActive(
+  active: Account,
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+  forgottenCount: number,
+): Promise<void> {
+  const choice = await vscode.window.showInformationMessage(
+    forgottenCount === 1
+      ? 'Forgot 1 stored password.'
+      : `Forgot ${forgottenCount} stored passwords.`,
+    {
+      detail:
+        `Uploads to ${sandboxLabel(active.sandbox)} will keep using the password already in ` +
+        'dw.json until you enter the new one. Every other sandbox will ask on the next switch.',
+    },
+    'Enter it now',
+    'Later',
+  );
+  if (choice !== 'Enter it now') {
+    return;
+  }
+
+  const password = await vscode.window.showInputBox({
+    title: `New password for ${active.username}`,
+    prompt: 'Stored in your operating system keychain, and written to dw.json for this instance.',
+    password: true,
+    ignoreFocusOut: true,
+  });
+  if (password === undefined || password === '') {
+    return;
+  }
+
+  await secrets.set(credentialAccount(active.username, active.sandbox.hostname), password);
+  applyDwJsonPatch(session.file, { password });
+
+  void vscode.window.showInformationMessage(
+    `Updated ${sandboxLabel(active.sandbox)}. Uploads will use the new password from now on.`,
+  );
 }
 
 /**
