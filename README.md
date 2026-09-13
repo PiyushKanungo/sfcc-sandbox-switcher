@@ -26,7 +26,8 @@ guardrail against that, which happens to also save the typing.
 - Keeps Business Manager passwords in the OS keychain instead of a plaintext file, and
   rotates one account across every sandbox that uses it in two prompts.
 - Opens Business Manager, the WebDAV log directory, or a storefront for any sandbox in the
-  list — not just whichever one you happen to be pointed at.
+  list — not just whichever one you happen to be pointed at. Storefronts are declared once for
+  the whole list, can be named, and one sandbox can override them when it genuinely differs.
 - Adds, edits and removes sandboxes from the picker itself, so managing the list never means
   hand-editing the JSON this tool exists to stop you hand-editing.
 - Lets a team share one sandbox list through version control, with personal instances merged

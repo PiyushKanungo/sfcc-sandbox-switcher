@@ -36,13 +36,24 @@ const DW_JSON = [
 
 const temporaryDirectories: string[] = [];
 
-function makeWorkspace(sandboxes: unknown): string {
+function makeWorkspace(sandboxes: unknown, sites?: unknown): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-open-'));
   temporaryDirectories.push(dir);
   fs.writeFileSync(path.join(dir, 'dw.json'), DW_JSON);
-  fs.writeFileSync(path.join(dir, 'sandboxes.json'), JSON.stringify({ sandboxes }, null, 2));
+  fs.writeFileSync(
+    path.join(dir, 'sandboxes.json'),
+    JSON.stringify(sites === undefined ? { sandboxes } : { sites, sandboxes }, null, 2),
+  );
   setWorkspaceFolder(dir);
   return dir;
+}
+
+/** The list file as written on disk. */
+function readList(dir: string): {
+  sites?: Array<string | { site: string; label?: string }>;
+  sandboxes: Array<{ id: string; sites?: Array<string | { site: string; label?: string }> }>;
+} {
+  return JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as never;
 }
 
 function activateExtension(): TestSecretStorage {
@@ -62,12 +73,13 @@ function openMenu(id: string, action: string): void {
   );
 }
 
-/** Choose "Site id" or "Full URL" at the kind step, then supply the value. */
-function enterStorefront(kind: 'Site id' | 'Full URL', value: string): void {
+/** Walk the add flow: kind, value, then the optional name (blank skips it). */
+function enterStorefront(kind: 'Site id' | 'Full URL', value: string, label = ''): void {
   responses.quickPick.push((items: Array<{ label: string }>) =>
     items.find((item) => item.label.includes(kind)),
   );
   responses.inputBox.push(value);
+  responses.inputBox.push(label);
 }
 
 const runPicker = async (): Promise<void> => {
@@ -172,40 +184,55 @@ describe('a storefront that is already configured', () => {
 });
 
 describe('a storefront that is not configured yet', () => {
-  it('asks, opens it, and offers to remember it', async () => {
+  it('asks once, opens it, and saves it for every sandbox', async () => {
+    // Saved without a confirmation: choosing to add a storefront *is* the answer to "keep
+    // this?", and the toast that used to ask sat in the corner where it was ignored. Saved
+    // to the shared list, because a project's sites do not change with the box.
     const dir = makeWorkspace([
       { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+      { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
     ]);
     activateExtension();
 
     openMenu('dev', 'Open storefront');
     enterStorefront('Site id', 'RefArch');
-    responses.informationMessage.push('Save it');
     await runPicker();
 
     expect(shown.openedExternal.join(' ')).toContain('Sites-RefArch-Site');
 
-    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
-      sandboxes: Array<{ id: string; sites?: string[] }>;
-    };
-    expect(list.sandboxes[0]?.sites).toEqual(['RefArch']);
+    const list = readList(dir);
+    expect(list.sites).toEqual(['RefArch']);
+    // The entry itself is untouched, so every sandbox in the list inherits it.
+    expect(list.sandboxes[0]?.sites).toBeUndefined();
+    expect(list.sandboxes[1]?.sites).toBeUndefined();
   });
 
-  it('saves nothing when the offer is declined', async () => {
+  it('asks nobody to confirm, so nothing is left unsaved by a missed toast', async () => {
     const dir = makeWorkspace([
       { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
     ]);
     activateExtension();
-    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
 
     openMenu('dev', 'Open storefront');
     enterStorefront('Site id', 'RefArch');
-    responses.informationMessage.push('Not now');
     await runPicker();
 
-    // It still opened.
-    expect(shown.openedExternal.join(' ')).toContain('Sites-RefArch-Site');
-    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+    // No information message offered a choice at all.
+    expect(shown.informationActions.flat()).toEqual([]);
+    expect(readList(dir).sites).toEqual(['RefArch']);
+  });
+
+  it('keeps a name when one is given', async () => {
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+    ]);
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    enterStorefront('Site id', 'RefArchGlobal', 'EU storefront');
+    await runPicker();
+
+    expect(readList(dir).sites).toEqual([{ site: 'RefArchGlobal', label: 'EU storefront' }]);
   });
 
   it('opens nothing when the kind step is dismissed', async () => {
@@ -241,16 +268,13 @@ describe('a storefront that is not configured yet', () => {
     activateExtension();
 
     openMenu('dev', 'Open storefront');
-    enterStorefront('Full URL', 'https://shop.example.com');
-    responses.informationMessage.push('Save it');
+    enterStorefront('Full URL', 'https://shop.example.com', 'US storefront');
     await runPicker();
 
     expect(shown.openedExternal.join(' ')).toBe('https://shop.example.com');
-
-    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
-      sandboxes: Array<{ sites?: string[] }>;
-    };
-    expect(list.sandboxes[0]?.sites).toEqual(['https://shop.example.com']);
+    expect(readList(dir).sites).toEqual([
+      { site: 'https://shop.example.com', label: 'US storefront' },
+    ]);
   });
 
   it('appends to the sites already there rather than replacing them', async () => {
@@ -383,7 +407,7 @@ describe('editing storefronts', () => {
     enterStorefront('Site id', 'RefArch');
     await runPicker();
 
-    expect(shown.information.join(' ')).toContain('already on this sandbox');
+    expect(shown.information.join(' ')).toContain('already on this list');
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 
@@ -467,7 +491,7 @@ describe('adding a storefront from the picker', () => {
     enterStorefront('Site id', 'RefArch');
     await runPicker();
 
-    expect(shown.information.join(' ')).toContain('already on this sandbox');
+    expect(shown.information.join(' ')).toContain('already on this list');
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 
@@ -485,5 +509,126 @@ describe('adding a storefront from the picker', () => {
 
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
     expect(shown.openedExternal).toEqual([]);
+  });
+});
+
+describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
+  it('shows a shared storefront on every sandbox without copying it onto them', async () => {
+    // The complaint this answers: having to declare the same sites once per sandbox.
+    const dir = makeWorkspace(
+      [
+        { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+        { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    // A sandbox that declares nothing still opens the shared one, straight away.
+    openMenu('qa', 'Open storefront');
+    await runPicker();
+
+    expect(shown.openedExternal.join(' ')).toContain('abcd-002');
+    expect(shown.openedExternal.join(' ')).toContain('Sites-RefArch-Site');
+    expect(readList(dir).sandboxes[1]?.sites).toBeUndefined();
+  });
+
+  it('adds another from the "Storefronts…" menu, which is how you find it', async () => {
+    // "I saved one and now I cannot add another" was the first thing anyone hit: the only
+    // route was the pencil, which nobody looks at for this.
+    const dir = makeWorkspace(
+      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Storefronts…');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'RefArchGlobal', 'EU storefront');
+    await runPicker();
+
+    expect(readList(dir).sites).toEqual([
+      'RefArch',
+      { site: 'RefArchGlobal', label: 'EU storefront' },
+    ]);
+  });
+
+  it('removes a shared one from the same menu', async () => {
+    const dir = makeWorkspace(
+      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      ['RefArch', 'RefArchGlobal'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Storefronts…');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Remove RefArchGlobal')),
+    );
+    await runPicker();
+
+    expect(readList(dir).sites).toEqual(['RefArch']);
+  });
+
+  it('gives one sandbox its own list through the pencil, leaving the rest inheriting', async () => {
+    // The escape hatch: somebody trying a new site on one box.
+    const dir = makeWorkspace(
+      [
+        { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+        { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    // Pencil on the qa row, then the Storefronts field.
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('qa'));
+      return { item, button: item?.buttons?.[0] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Storefronts'),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'NewSite');
+    await runPicker();
+
+    const list = readList(dir);
+    expect(list.sites).toEqual(['RefArch']);
+    expect(list.sandboxes[1]?.sites).toEqual(['NewSite']);
+    expect(list.sandboxes[0]?.sites).toBeUndefined();
+  });
+
+  it('hands a sandbox back to the shared list', async () => {
+    const dir = makeWorkspace(
+      [
+        {
+          id: 'dev',
+          hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+          sites: ['OnlyHere'],
+        },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('dev'));
+      return { item, button: item?.buttons?.[0] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Storefronts'),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Use the shared storefronts')),
+    );
+    await runPicker();
+
+    const list = readList(dir);
+    expect(list.sandboxes[0]?.sites).toBeUndefined();
+    expect(list.sites).toEqual(['RefArch']);
   });
 });

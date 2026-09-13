@@ -18,6 +18,8 @@ import {
 } from 'jsonc-parser';
 import { parseDwJson } from './dwjson';
 import { normalizeHostname } from './hostname';
+import { insertTopLevelProperty } from './json-edit';
+import { serializeStorefronts, type Storefront } from './sandboxes';
 
 /** A sandbox as written to the file: no `source`, and only the fields the user set. */
 export interface SandboxInput {
@@ -206,7 +208,7 @@ export interface SandboxChanges {
   codeVersion?: string | null;
   username?: string | null;
   /** Storefronts, replacing the whole list. `null` clears it. */
-  sites?: string[] | null;
+  sites?: Storefront[] | null;
   protected?: boolean;
 }
 
@@ -260,11 +262,13 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
 
     // Normalise before storing, so the file always holds canonical hostnames.
     // `null` means "clear this field", which jsonc-parser expresses as `undefined`.
-    let stored: string | boolean | string[] | undefined;
+    let stored: string | boolean | Array<string | { site: string; label: string }> | undefined;
     if (field === 'hostname') {
       stored = normalizeHostname(value as string);
+    } else if (field === 'sites') {
+      stored = value === null ? undefined : serializeStorefronts(value as Storefront[]);
     } else {
-      stored = value ?? undefined;
+      stored = (value as string | boolean | null) ?? undefined;
     }
 
     const edits = modify(result, ['sandboxes', index, field], stored, { formattingOptions });
@@ -301,4 +305,37 @@ export function removeSandbox(file: string, id: string): boolean {
   const edits = modify(text, ['sandboxes', index], undefined, { formattingOptions });
   writeListText(file, applyEdits(text, edits));
   return true;
+}
+
+/**
+ * Set the list-wide storefronts, shared by every sandbox in the file.
+ *
+ * Written once at the top level rather than copied onto each entry, because that is what it
+ * means: the project's sites, not this instance's. Copying would also make adding a site an
+ * edit to every entry in a committed file.
+ *
+ * @param sites the new list, or `null`/empty to remove the key entirely rather than leave
+ *   `"sites": []` behind.
+ */
+export function setSharedStorefronts(file: string, sites: Storefront[] | null): void {
+  const text = readListText(file);
+  const formattingOptions = detectFormatting(text);
+  const value = sites === null || sites.length === 0 ? undefined : serializeStorefronts(sites);
+
+  const root = parseTree(text);
+  const present = root !== undefined && findNodeAtLocation(root, ['sites']) !== undefined;
+
+  if (value === undefined || present) {
+    // Removing, or replacing what is already there — both are `modify()`'s precise case.
+    writeListText(file, applyEdits(text, modify(text, ['sites'], value, { formattingOptions })));
+    return;
+  }
+
+  writeListText(
+    file,
+    insertTopLevelProperty(text, 'sites', value, text.includes('\r\n') ? '\r\n' : '\n', {
+      insertSpaces: formattingOptions.insertSpaces === true,
+      tabSize: formattingOptions.tabSize ?? 2,
+    }),
+  );
 }

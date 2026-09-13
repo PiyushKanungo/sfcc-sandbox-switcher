@@ -33,6 +33,7 @@ export { checkDwJsonExposure, type DwJsonExposure } from './git-exposure';
 export {
   addSandbox,
   removeSandbox,
+  setSharedStorefronts,
   updateSandbox,
   type SandboxChanges,
   type SandboxInput,
@@ -45,12 +46,16 @@ export {
   projectSandboxListPath,
   resolveActive,
   sandboxLabel,
+  serializeStorefronts,
+  storefrontLabel,
+  storefrontsFor,
   userConfigDir,
   userSandboxListPath,
   type LoadSandboxesOptions,
   type Sandbox,
   type SandboxList,
   type SandboxListProblem,
+  type Storefront,
 } from './sandboxes';
 
 export {

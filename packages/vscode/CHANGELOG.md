@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.0
+
+**Storefronts are declared once for the whole list, not once per sandbox.** A project's sites
+are a property of the project, not of the box it is deployed to — `RefArch` is `RefArch` on dev,
+QA and staging. Declaring them per instance meant answering the same question once per sandbox
+and getting it wrong on the one you forgot. They now live at the top of `sandboxes.json` and
+every entry inherits them:
+
+```json
+{
+  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
+  "sandboxes": [ … ]
+}
+```
+
+**Storefronts can be named.** `RefArchGlobal` says little and a URL says less, so adding one
+ends with an optional label. That is what the picker shows, with the site id beside it. Leave it
+blank and nothing changes.
+
+**Adding one no longer asks you to confirm it.** There was a toast afterwards, in the corner,
+easy to miss and pointless to answer — nobody enters a storefront they do not want. It saves
+immediately.
+
+**There is now an obvious way to add a second one.** *Storefronts…* on the `⋯` menu adds and
+removes them, and the "which storefront?" picker carries an *Add a storefront…* row. Previously
+the only route was the pencil, which is not where anyone looked.
+
+**One sandbox can still differ.** The pencil's *Storefronts* field edits that entry alone, and
+an entry with its own list stops inheriting the shared one — with *Use the shared storefronts
+instead* to hand it back. Existing per-sandbox `sites` keep working exactly as before; nothing
+needs migrating.
+
 ## 0.6.1
 
 **A mis-pasted password could end up in `dw.json` as the hostname.** The picker accepts free

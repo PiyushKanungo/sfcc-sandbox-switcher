@@ -12,6 +12,13 @@
     "$schema": {
       "type": "string"
     },
+    "sites": {
+      "type": "array",
+      "description": "Storefronts shared by every sandbox in this list. A project's sites are the same wherever it is deployed, so they are declared once here; a sandbox that genuinely hosts something different overrides them with its own \"sites\".",
+      "items": {
+        "$ref": "#/definitions/storefront"
+      }
+    },
     "sandboxes": {
       "type": "array",
       "description": "Configured sandboxes. Ships empty; entries are added by the developer or committed by the team.",
@@ -55,15 +62,9 @@
         },
         "sites": {
           "type": "array",
-          "description": "Storefronts on this instance. Each entry is either a Business Manager site id such as \"RefArch\", or a full URL for a site reached through a configured alias. Site ids cannot be discovered without an authenticated API call, so they are declared here.",
+          "description": "Storefronts on this instance, replacing the list's shared ones entirely. Usually absent: sites belong to the project rather than to the box it is deployed to.",
           "items": {
-            "type": "string",
-            "minLength": 1,
-            "examples": [
-              "RefArch",
-              "RefArchGlobal",
-              "https://shop.example.com"
-            ]
+            "$ref": "#/definitions/storefront"
           }
         },
         "protected": {
@@ -72,11 +73,55 @@
           "default": false
         }
       }
+    },
+    "storefront": {
+      "description": "A storefront: either a Business Manager site id such as \"RefArch\", or a full URL for a site reached through its own domain. Use the object form to give it a name \u2014 \"RefArchGlobal\" says little, and a URL says less.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "examples": [
+            "RefArch",
+            "RefArchGlobal",
+            "https://shop.example.com"
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "site"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "site": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Site id, or a full URL for a site on its own domain."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What you call this storefront, shown in the picker.",
+              "examples": [
+                "US storefront",
+                "EU storefront"
+              ]
+            }
+          }
+        }
+      ]
     }
   },
   "examples": [
     {
       "$schema": "https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher/main/schemas/sandboxes.schema.json",
+      "sites": [
+        "RefArch",
+        {
+          "site": "RefArchGlobal",
+          "label": "EU storefront"
+        }
+      ],
       "sandboxes": [
         {
           "id": "dev",

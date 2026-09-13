@@ -15,6 +15,21 @@ import * as path from 'path';
 import { parseDwJson } from './dwjson';
 import { normalizeHostname } from './hostname';
 
+/**
+ * A storefront on an instance.
+ *
+ * `site` is a Business Manager site id, or a full URL for a site reached through its own
+ * domain. `label` is what the developer calls it — "US storefront" says more at a glance than
+ * `RefArchGlobal`, and a URL is unreadable without one.
+ *
+ * A list file may write either form: a bare string when the site id speaks for itself, or an
+ * object when it has a name. Both parse to this.
+ */
+export interface Storefront {
+  site: string;
+  label?: string;
+}
+
 export interface Sandbox {
   /** Stable identifier, unique within a list. */
   id: string;
@@ -27,13 +42,18 @@ export interface Sandbox {
   /** Business Manager username; keys the keychain entry together with the hostname. */
   username?: string;
   /**
-   * Storefronts on this instance, as site ids or full URLs.
+   * Storefronts declared **on this entry**, overriding the list's shared ones.
    *
-   * An instance hosts however many sites a project defines, and their ids cannot be discovered
-   * without an authenticated API call, so they are declared rather than found. A full URL
-   * covers a site reached through a configured alias.
+   * Usually absent. A project's sites are a property of the project, not of the instance it
+   * happens to be deployed to, so they live once at the top of the list file and every
+   * sandbox inherits them. This field is the exception: an instance that genuinely hosts
+   * something different — somebody trying a new site on one box — says so here, and then
+   * inherits nothing.
+   *
+   * Overriding rather than merging keeps the question answerable: either this sandbox's
+   * storefronts are the shared ones, or they are exactly what it lists.
    */
-  sites?: string[];
+  sites?: Storefront[];
   /** Require confirmation before switching here (R12). */
   protected: boolean;
   /** Which list this entry came from. Used to explain overrides in the UI. */
@@ -50,7 +70,30 @@ export interface SandboxListProblem {
 
 export interface SandboxList {
   sandboxes: Sandbox[];
+  /**
+   * Storefronts shared by every sandbox in the list, from the file's top-level `sites`.
+   *
+   * Declared once because in practice a project's sites are the same wherever it is deployed
+   * — `RefArch` is `RefArch` on dev, QA and staging. Asking for them per instance made the
+   * developer answer the same question once per sandbox and get it wrong on the one they
+   * forgot.
+   */
+  sites: Storefront[];
   problems: SandboxListProblem[];
+}
+
+/**
+ * The storefronts that apply to one sandbox.
+ *
+ * Its own list when it declares one, the shared list otherwise.
+ */
+export function storefrontsFor(sandbox: Sandbox, shared: Storefront[]): Storefront[] {
+  return sandbox.sites ?? shared;
+}
+
+/** What to show for a storefront in a list: its name if it has one, otherwise what it is. */
+export function storefrontLabel(storefront: Storefront): string {
+  return storefront.label ?? storefront.site;
 }
 
 /**
@@ -110,16 +153,25 @@ function parseSandboxList(
   } catch (error) {
     return {
       sandboxes: [],
+      sites: [],
       problems: [{ file, message: (error as Error).message }],
     };
   }
 
   const entries = (root as { sandboxes?: unknown }).sandboxes;
   if (entries === undefined) {
-    return { sandboxes: [], problems: [{ file, message: `${file} has no "sandboxes" array.` }] };
+    return {
+      sandboxes: [],
+      sites: [],
+      problems: [{ file, message: `${file} has no "sandboxes" array.` }],
+    };
   }
   if (!Array.isArray(entries)) {
-    return { sandboxes: [], problems: [{ file, message: `${file}: "sandboxes" must be an array.` }] };
+    return {
+      sandboxes: [],
+      sites: [],
+      problems: [{ file, message: `${file}: "sandboxes" must be an array.` }],
+    };
   }
 
   const seen = new Set<string>();
@@ -204,7 +256,7 @@ function parseSandboxList(
       sandbox.username = username;
     }
 
-    const sites = parseSites(entry['sites'], id, reject);
+    const sites = parseSites(entry['sites'], `Sandbox ${JSON.stringify(id)}`, reject);
     if (sites !== undefined) {
       sandbox.sites = sites;
     }
@@ -212,7 +264,12 @@ function parseSandboxList(
     sandboxes.push(sandbox);
   });
 
-  return { sandboxes, problems };
+  const shared =
+    parseSites((root as { sites?: unknown }).sites, file, (message) =>
+      problems.push({ file, message }),
+    ) ?? [];
+
+  return { sandboxes, sites: shared, problems };
 }
 
 /**
@@ -227,26 +284,66 @@ function parseSandboxList(
  */
 function parseSites(
   value: unknown,
-  id: string,
+  where: string,
   reject: (message: string) => void,
-): string[] | undefined {
+): Storefront[] | undefined {
   if (value === undefined) {
     return undefined;
   }
   if (!Array.isArray(value)) {
-    reject(`Sandbox ${JSON.stringify(id)}: "sites" must be an array; ignoring it.`);
+    reject(`${where}: "sites" must be an array; ignoring it.`);
     return undefined;
   }
 
-  const sites = value.filter((site, position): site is string => {
-    if (typeof site !== 'string' || site.trim() === '') {
-      reject(`Sandbox ${JSON.stringify(id)}: site ${position} must be a non-empty string.`);
-      return false;
+  const sites: Storefront[] = [];
+  value.forEach((raw, position) => {
+    const storefront = parseStorefront(raw);
+    if (storefront === undefined) {
+      // The message never quotes the value: a hand-edited list can hold anything (R13).
+      reject(`${where}: storefront ${position} must be a site id, a URL, or {"site": …}.`);
+      return;
     }
-    return true;
+    sites.push(storefront);
   });
 
   return sites.length === 0 ? undefined : sites;
+}
+
+/** Accept either spelling of a storefront: `"RefArch"` or `{ "site": "RefArch", "label": … }`. */
+function parseStorefront(raw: unknown): Storefront | undefined {
+  if (typeof raw === 'string') {
+    return raw.trim() === '' ? undefined : { site: raw.trim() };
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+
+  const site = (raw as { site?: unknown }).site;
+  if (typeof site !== 'string' || site.trim() === '') {
+    return undefined;
+  }
+
+  const label = (raw as { label?: unknown }).label;
+  return typeof label === 'string' && label.trim() !== ''
+    ? { site: site.trim(), label: label.trim() }
+    : { site: site.trim() };
+}
+
+/**
+ * Write storefronts back in the least noisy shape that carries them.
+ *
+ * A site id with no name stays a bare string, because that is what a hand-written list looks
+ * like and turning every entry into an object to accommodate the occasional label would make
+ * a shared file worse for everyone who does not use them.
+ */
+export function serializeStorefronts(
+  sites: readonly Storefront[],
+): Array<string | { site: string; label: string }> {
+  return sites.map((storefront) =>
+    storefront.label === undefined
+      ? storefront.site
+      : { site: storefront.site, label: storefront.label },
+  );
 }
 
 /** Read one list file. A missing file is normal and yields an empty list, not a problem. */
@@ -256,9 +353,9 @@ export function loadSandboxListFile(file: string, source: 'user' | 'project'): S
     text = fs.readFileSync(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { sandboxes: [], problems: [] };
+      return { sandboxes: [], sites: [], problems: [] };
     }
-    return { sandboxes: [], problems: [{ file, message: (error as Error).message }] };
+    return { sandboxes: [], sites: [], problems: [{ file, message: (error as Error).message }] };
   }
 
   return parseSandboxList(text.replace(/^\uFEFF/, ''), file, source);
@@ -295,7 +392,7 @@ export function loadSandboxes(options: LoadSandboxesOptions = {}): SandboxList {
   const user = loadSandboxListFile(userFile, 'user');
   const project =
     options.projectDir === undefined
-      ? { sandboxes: [], problems: [] }
+      ? { sandboxes: [], sites: [], problems: [] }
       : loadSandboxListFile(projectSandboxListPath(options.projectDir), 'project');
 
   const overridden = new Set(project.sandboxes.map((sandbox) => sandbox.id));
@@ -304,7 +401,11 @@ export function loadSandboxes(options: LoadSandboxesOptions = {}): SandboxList {
     ...user.sandboxes.filter((sandbox) => !overridden.has(sandbox.id)),
   ];
 
-  return { sandboxes: merged, problems: [...project.problems, ...user.problems] };
+  // Shared storefronts follow the same precedence as entries: the committed list is the
+  // team's answer, and a personal one fills in only when the project has not spoken.
+  const sites = project.sites.length > 0 ? project.sites : user.sites;
+
+  return { sandboxes: merged, sites, problems: [...project.problems, ...user.problems] };
 }
 
 /**

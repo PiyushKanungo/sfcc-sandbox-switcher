@@ -8,7 +8,12 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { addSandbox, removeSandbox, updateSandbox } from '../src/sandbox-file';
+import {
+  addSandbox,
+  removeSandbox,
+  setSharedStorefronts,
+  updateSandbox,
+} from '../src/sandbox-file';
 import { loadSandboxListFile } from '../src/sandboxes';
 import { cleanupTempDirs, makeTempDir } from './helpers';
 
@@ -347,5 +352,81 @@ describe('removeSandbox', () => {
     expect(loadSandboxListFile(file, 'project').sandboxes[0]?.hostname).toBe(
       'abcd-002.dx.commercecloud.salesforce.com',
     );
+  });
+});
+
+describe('setSharedStorefronts', () => {
+  it('adds a top-level list without reflowing the sandboxes above it', () => {
+    // The insert trap again: `modify()` would have exploded the whole sandbox array to make
+    // room for a key after it, which on a committed file is a diff across every line.
+    const file = listPath();
+    const original = [
+      '{',
+      '  "sandboxes": [',
+      '    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" }',
+      '  ]',
+      '}',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, original, 'utf8');
+
+    setSharedStorefronts(file, [{ site: 'RefArch' }]);
+
+    const contents = fs.readFileSync(file, 'utf8');
+    expect(contents).toContain(
+      '    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" }',
+    );
+    expect(loadSandboxListFile(file, 'project').sites).toEqual([{ site: 'RefArch' }]);
+  });
+
+  it('writes a bare string when there is no name, and an object when there is', () => {
+    // Turning every entry into an object to accommodate the occasional label would make a
+    // shared file worse for everyone who does not use them.
+    const file = listPath();
+    addSandbox(file, { id: 'dev', hostname: 'abcd-001' });
+
+    setSharedStorefronts(file, [
+      { site: 'RefArch' },
+      { site: 'RefArchGlobal', label: 'EU storefront' },
+    ]);
+
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as { sites: unknown[] };
+    expect(raw.sites).toEqual(['RefArch', { site: 'RefArchGlobal', label: 'EU storefront' }]);
+  });
+
+  it('replaces an existing list rather than appending a second key', () => {
+    const file = listPath();
+    addSandbox(file, { id: 'dev', hostname: 'abcd-001' });
+    setSharedStorefronts(file, [{ site: 'RefArch' }]);
+    setSharedStorefronts(file, [{ site: 'Other' }]);
+
+    expect(loadSandboxListFile(file, 'project').sites).toEqual([{ site: 'Other' }]);
+    // One key, not two — a duplicate would make the file ambiguous and now unreadable.
+    expect(fs.readFileSync(file, 'utf8').match(/"sites"/g)).toHaveLength(1);
+  });
+
+  it('removes the key entirely when the list is emptied', () => {
+    const file = listPath();
+    addSandbox(file, { id: 'dev', hostname: 'abcd-001' });
+    setSharedStorefronts(file, [{ site: 'RefArch' }]);
+    setSharedStorefronts(file, []);
+
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('"sites"');
+    expect(loadSandboxListFile(file, 'project').sites).toEqual([]);
+  });
+
+  it('preserves CRLF and tabs', () => {
+    const file = listPath();
+    fs.writeFileSync(
+      file,
+      '{\r\n\t"sandboxes": [\r\n\t\t{ "id": "dev", "hostname": "abcd-001" }\r\n\t]\r\n}\r\n',
+      'utf8',
+    );
+
+    setSharedStorefronts(file, [{ site: 'RefArch' }]);
+
+    const contents = fs.readFileSync(file, 'utf8');
+    expect(contents).not.toMatch(/[^\r]\n/);
+    expect(contents).toContain('\t"sites"');
   });
 });

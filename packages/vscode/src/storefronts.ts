@@ -1,19 +1,36 @@
 /**
  * Collecting and managing the storefronts on a sandbox.
  *
- * A site id and a full URL are different things, so the user is asked which they are entering
- * rather than left to guess what a single box wants. That differs from how hostnames are
- * handled deliberately: `abcd-001` and `abcd-001.dx.commercecloud.salesforce.com` are two
- * spellings of one idea, so inferring is helpful there. `RefArch` and `https://shop.example.com`
- * are not — one is a name inside Business Manager, the other is a domain — and inferring which
- * you meant only hides the question.
+ * Three things shape this flow, all learned from using it:
  *
- * Asking first also makes the prompt and its validation specific: "letters, digits, dash and
- * underscore" or "must begin with https://", instead of one message covering both and
- * therefore describing neither.
+ * **Sites belong to the project, not the instance.** `RefArch` is `RefArch` on dev, QA and
+ * staging. Asking per sandbox meant answering the same question once per instance and getting
+ * it wrong on the one you forgot, so an answer given here is stored once and inherited by
+ * every sandbox in the list. The exception — an instance genuinely hosting something
+ * different — is reached deliberately through the pencil, which edits that one entry.
+ *
+ * **Choosing to add one is already the decision to keep it.** There was a confirmation toast
+ * afterwards, in the corner, easy to miss and pointless to answer: nobody enters a storefront
+ * they do not want. It saves immediately now.
+ *
+ * **A site id is not a name.** `RefArchGlobal` tells you little and a URL tells you less, so a
+ * storefront can carry a label and the pickers show it.
+ *
+ * The kind question — site id or full URL — stays. `abcd-001` and its full address are two
+ * spellings of one idea, so inferring is helpful for hostnames; `RefArch` and
+ * `https://shop.example.com` are a name inside Business Manager and a domain, and guessing
+ * which you meant only hides the question. Asking also makes each prompt's validation
+ * specific rather than one message covering both and therefore describing neither.
  */
 
-import { type Sandbox, isStorefrontUrl, sandboxLabel, storefrontUrl } from '@dw-json-manager/core';
+import {
+  type Sandbox,
+  type Storefront,
+  isStorefrontUrl,
+  sandboxLabel,
+  storefrontLabel,
+  storefrontUrl,
+} from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 
 /** What kind of storefront reference the user is entering. */
@@ -25,16 +42,17 @@ interface KindItem extends vscode.QuickPickItem {
 }
 
 /**
- * Ask for one storefront: first which kind, then the value.
+ * Ask for one storefront: which kind, the value, then an optional name.
  *
- * @returns the site id or URL, or undefined if the user backed out of either step.
+ * @param hostname used only to validate that the value can be turned into a URL.
+ * @returns the storefront, or undefined if the user backed out of any step.
  */
-export async function promptForStorefront(sandbox: Sandbox): Promise<string | undefined> {
+export async function promptForStorefront(hostname: string): Promise<Storefront | undefined> {
   const items: KindItem[] = [
     {
       label: '$(tag) Site id',
       description: 'RefArch',
-      detail: `Builds the standard storefront address on ${sandbox.hostname}`,
+      detail: 'Builds the standard storefront address on the sandbox you open it from',
       choice: 'id',
     },
     {
@@ -46,7 +64,8 @@ export async function promptForStorefront(sandbox: Sandbox): Promise<string | un
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `Storefront for ${sandboxLabel(sandbox)} — which are you entering?`,
+    title: 'Add a storefront — which are you entering?',
+    placeHolder: 'Saved for every sandbox in your list',
   });
   if (picked === undefined) {
     return undefined;
@@ -55,7 +74,7 @@ export async function promptForStorefront(sandbox: Sandbox): Promise<string | un
   const entered =
     picked.choice === 'id'
       ? await vscode.window.showInputBox({
-          title: `Storefront for ${sandboxLabel(sandbox)} — site id`,
+          title: 'Add a storefront — site id',
           prompt: 'The site id as it appears in Business Manager.',
           placeHolder: 'RefArch',
           validateInput: (value) => {
@@ -72,7 +91,7 @@ export async function promptForStorefront(sandbox: Sandbox): Promise<string | un
           },
         })
       : await vscode.window.showInputBox({
-          title: `Storefront for ${sandboxLabel(sandbox)} — URL`,
+          title: 'Add a storefront — URL',
           prompt: 'The full address, including https://.',
           placeHolder: 'https://shop.example.com',
           validateInput: (value) => {
@@ -93,70 +112,130 @@ export async function promptForStorefront(sandbox: Sandbox): Promise<string | un
 
   // The builder is the final word; anything it rejects never reaches the list.
   try {
-    storefrontUrl(sandbox.hostname, site);
+    storefrontUrl(hostname, site);
   } catch (error) {
     void vscode.window.showErrorMessage((error as Error).message);
     return undefined;
   }
 
-  return site;
+  // Optional, and last, so leaving it blank costs one keystroke. A site id often needs no
+  // name; a URL almost always does.
+  const label = await vscode.window.showInputBox({
+    title: 'Add a storefront — name it (optional)',
+    prompt: 'What you call this storefront. Leave blank to show it as entered.',
+    placeHolder: picked.choice === 'url' ? 'US storefront' : '',
+  });
+  if (label === undefined) {
+    return undefined;
+  }
+
+  return label.trim() === '' ? { site } : { site, label: label.trim() };
 }
 
 /** Describe a stored storefront for a list row. */
-export function describeStorefront(site: string): { label: string; description: string } {
-  return { label: site, description: isStorefrontUrl(site) ? 'URL' : 'site id' };
+export function describeStorefront(storefront: Storefront): {
+  label: string;
+  description: string;
+} {
+  const kind = isStorefrontUrl(storefront.site) ? 'URL' : 'site id';
+  return {
+    label: storefrontLabel(storefront),
+    // When a label is shown, the row still has to say what it actually points at.
+    description: storefront.label === undefined ? kind : `${storefront.site} · ${kind}`,
+  };
 }
 
 interface ManageItem extends vscode.QuickPickItem {
-  action: 'add' | 'remove';
-  site?: string;
+  action: 'add' | 'remove' | 'inherit';
+  storefront?: Storefront;
+}
+
+/** What a management screen is editing, which decides where a change is written. */
+export interface StorefrontScope {
+  /** The list being edited. */
+  sites: Storefront[];
+  /** The shared list, for explaining what this sandbox would otherwise inherit. */
+  shared: Storefront[];
+  /** True when editing one sandbox's own list rather than the shared one. */
+  perSandbox: boolean;
 }
 
 /**
- * Add or remove storefronts on a sandbox.
+ * Add or remove storefronts.
  *
  * @returns the new list, or undefined if nothing changed. An empty array means "clear it",
- *   which the caller turns into removing the field entirely.
+ *   which the caller turns into removing the field entirely. `null` means "stop overriding
+ *   and inherit the shared list again".
  */
-export async function manageStorefronts(sandbox: Sandbox): Promise<string[] | undefined> {
-  const current = sandbox.sites ?? [];
+export async function manageStorefronts(
+  sandbox: Sandbox,
+  scope: StorefrontScope,
+): Promise<Storefront[] | null | undefined> {
+  const { sites, shared, perSandbox } = scope;
 
   const items: ManageItem[] = [
     {
       label: '$(add) Add a storefront…',
-      detail: 'A site id, or a URL for a site with its own domain',
+      detail: perSandbox
+        ? `Adds to ${sandboxLabel(sandbox)} only`
+        : 'Available on every sandbox in your list',
       action: 'add',
     },
-    ...current.map((site) => {
-      const described = describeStorefront(site);
+    ...sites.map((storefront) => {
+      const described = describeStorefront(storefront);
       return {
         label: `$(trash) Remove ${described.label}`,
         description: described.description,
         action: 'remove' as const,
-        site,
+        storefront,
       };
     }),
   ];
 
+  // Only offered where it means something: this entry is overriding, and there is something
+  // to fall back to.
+  if (perSandbox && sandbox.sites !== undefined && shared.length > 0) {
+    items.push({
+      label: '$(discard) Use the shared storefronts instead',
+      detail: shared.map((storefront) => storefrontLabel(storefront)).join(' · '),
+      action: 'inherit',
+    });
+  }
+
   const picked = await vscode.window.showQuickPick(items, {
-    title: `Storefronts for ${sandboxLabel(sandbox)}`,
-    placeHolder: current.length === 0 ? 'None configured yet' : `${current.length} configured`,
+    title: perSandbox
+      ? `Storefronts for ${sandboxLabel(sandbox)}`
+      : 'Storefronts — shared by every sandbox',
+    placeHolder: placeholderFor(scope),
   });
   if (picked === undefined) {
     return undefined;
   }
 
-  if (picked.action === 'add') {
-    const site = await promptForStorefront(sandbox);
-    if (site === undefined) {
-      return undefined;
-    }
-    if (current.includes(site)) {
-      void vscode.window.showInformationMessage('That storefront is already on this sandbox.');
-      return undefined;
-    }
-    return [...current, site];
+  if (picked.action === 'inherit') {
+    return null;
   }
 
-  return current.filter((site) => site !== picked.site);
+  if (picked.action === 'add') {
+    const added = await promptForStorefront(sandbox.hostname);
+    if (added === undefined) {
+      return undefined;
+    }
+    if (sites.some((existing) => existing.site === added.site)) {
+      void vscode.window.showInformationMessage('That storefront is already on this list.');
+      return undefined;
+    }
+    return [...sites, added];
+  }
+
+  return sites.filter((storefront) => storefront.site !== picked.storefront?.site);
+}
+
+function placeholderFor({ sites, shared, perSandbox }: StorefrontScope): string {
+  if (sites.length > 0) {
+    return `${sites.length} configured`;
+  }
+  return perSandbox && shared.length > 0
+    ? `Inheriting ${shared.length} shared — adding one here makes this sandbox its own`
+    : 'None configured yet';
 }

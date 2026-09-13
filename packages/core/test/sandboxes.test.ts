@@ -4,6 +4,7 @@ import {
   projectSandboxListPath,
   resolveActive,
   sandboxLabel,
+  storefrontsFor,
   userSandboxListPath,
 } from '../src/sandboxes';
 import { cleanupTempDirs, makeTempDir, writeFile } from './helpers';
@@ -312,6 +313,77 @@ describe('config paths', () => {
   });
 });
 
+describe('storefronts shared by the whole list', () => {
+  it('are declared once and inherited by every sandbox', () => {
+    // A project's sites do not change with the box it is deployed to, so asking per instance
+    // meant answering the same question once per sandbox — and getting it wrong on the one
+    // that was forgotten.
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: ['RefArch', { site: 'RefArchGlobal', label: 'EU storefront' }],
+        sandboxes: [sandbox('dev', 'abcd-001'), sandbox('qa', 'abcd-002')],
+      },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(list.sites).toEqual([
+      { site: 'RefArch' },
+      { site: 'RefArchGlobal', label: 'EU storefront' },
+    ]);
+    for (const entry of list.sandboxes) {
+      expect(storefrontsFor(entry, list.sites)).toEqual(list.sites);
+    }
+  });
+
+  it('are overridden entirely by a sandbox that declares its own', () => {
+    // Overriding rather than merging keeps the question answerable: either this sandbox's
+    // storefronts are the shared ones, or they are exactly what it lists.
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: ['RefArch'],
+        sandboxes: [
+          sandbox('dev', 'abcd-001'),
+          sandbox('experiment', 'abcd-002', { sites: ['NewSite'] }),
+        ],
+      },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    const [dev, experiment] = list.sandboxes;
+    expect(storefrontsFor(dev!, list.sites)).toEqual([{ site: 'RefArch' }]);
+    expect(storefrontsFor(experiment!, list.sites)).toEqual([{ site: 'NewSite' }]);
+  });
+
+  it('take the project list over a personal one, like entries do', () => {
+    const { homeDir, projectDir } = setup({
+      user: { sites: ['Personal'], sandboxes: [sandbox('mine', 'wxyz-009')] },
+      project: { sites: ['RefArch'], sandboxes: [sandbox('dev', 'abcd-001')] },
+    });
+
+    expect(loadSandboxes({ homeDir, projectDir }).sites).toEqual([{ site: 'RefArch' }]);
+  });
+
+  it('fall back to the personal list when the project declares none', () => {
+    const { homeDir, projectDir } = setup({
+      user: { sites: ['Personal'], sandboxes: [sandbox('mine', 'wxyz-009')] },
+      project: { sandboxes: [sandbox('dev', 'abcd-001')] },
+    });
+
+    expect(loadSandboxes({ homeDir, projectDir }).sites).toEqual([{ site: 'Personal' }]);
+  });
+
+  it('reports a malformed entry without quoting it', () => {
+    const { homeDir, projectDir } = setup({
+      project: { sites: ['RefArch', 42], sandboxes: [sandbox('dev', 'abcd-001')] },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(list.sites).toEqual([{ site: 'RefArch' }]);
+    expect(list.problems).toHaveLength(1);
+    expect(list.problems[0]?.message).not.toContain('42');
+  });
+});
+
 describe('storefronts on a sandbox', () => {
   it('keeps a list of site ids and aliases as given', () => {
     // Not resolved to URLs here: a site id means nothing without the hostname, and the entry
@@ -325,8 +397,26 @@ describe('storefronts on a sandbox', () => {
     });
 
     expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toEqual([
-      'RefArch',
-      'https://shop.example.com',
+      { site: 'RefArch' },
+      { site: 'https://shop.example.com' },
+    ]);
+  });
+
+  it('accepts a named storefront and keeps the name', () => {
+    // `RefArchGlobal` says little; "EU storefront" says what you are opening.
+    const { homeDir, projectDir } = setup({
+      project: {
+        sandboxes: [
+          sandbox('dev', 'abcd-001', {
+            sites: [{ site: 'RefArchGlobal', label: 'EU storefront' }, 'RefArch'],
+          }),
+        ],
+      },
+    });
+
+    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toEqual([
+      { site: 'RefArchGlobal', label: 'EU storefront' },
+      { site: 'RefArch' },
     ]);
   });
 
@@ -345,7 +435,7 @@ describe('storefronts on a sandbox', () => {
 
     const list = loadSandboxes({ homeDir, projectDir });
     expect(list.sandboxes).toHaveLength(1);
-    expect(list.sandboxes[0]?.sites).toEqual(['RefArch']);
+    expect(list.sandboxes[0]?.sites).toEqual([{ site: 'RefArch' }]);
     expect(list.problems).toHaveLength(2);
   });
 

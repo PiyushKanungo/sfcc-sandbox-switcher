@@ -11,6 +11,7 @@ import {
   type SandboxChanges,
   normalizeHostname,
   sandboxLabel,
+  storefrontLabel,
   updateSandbox,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
@@ -60,8 +61,11 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       field: 'sites',
       label: 'Storefronts',
       description:
-        sandbox.sites === undefined ? '(none)' : `${sandbox.sites.length} configured`,
-      detail: sandbox.sites?.join(' · ') ?? 'Add one to open it from the picker',
+        sandbox.sites === undefined ? 'shared' : `${sandbox.sites.length} on this sandbox`,
+      detail:
+        sandbox.sites === undefined
+          ? 'Uses the shared list — add one here to give this sandbox its own'
+          : sandbox.sites.map((storefront) => storefrontLabel(storefront)).join(' · '),
       clearable: false,
     },
     {
@@ -78,18 +82,29 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
 async function askForValue(
   sandbox: Sandbox,
   item: FieldItem,
+  session: Session & { kind: 'ready' },
 ): Promise<SandboxChanges | undefined> {
   const name = sandboxLabel(sandbox);
 
   if (item.field === 'sites') {
     // Storefronts are a list, so they are managed rather than retyped: a text box holding
     // comma-separated values would make removing one an editing exercise.
-    const sites = await manageStorefronts(sandbox);
+    //
+    // Editing *this entry* is the deliberate way to give one instance its own storefronts, so
+    // anything done here is written to the entry — including the first addition, which is
+    // what turns an inheriting sandbox into an overriding one. The shared list is edited from
+    // the row's `⋯` menu instead.
+    const sites = await manageStorefronts(sandbox, {
+      sites: sandbox.sites ?? [],
+      shared: session.sites,
+      perSandbox: true,
+    });
     if (sites === undefined) {
       return undefined;
     }
-    // An empty list removes the field rather than leaving `"sites": []` behind.
-    return { sites: sites.length === 0 ? null : sites };
+    // `null` means "inherit again"; an empty list means the same thing, since an entry with
+    // no storefronts of its own is precisely one that falls back to the shared list.
+    return { sites: sites === null || sites.length === 0 ? null : sites };
   }
 
   if (item.field === 'protected') {
@@ -195,7 +210,7 @@ export async function editSandboxEntry(
     return false;
   }
 
-  const changes = await askForValue(sandbox, pickedField);
+  const changes = await askForValue(sandbox, pickedField, session);
   if (changes === undefined) {
     return false;
   }

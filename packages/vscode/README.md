@@ -94,8 +94,8 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 
 - **A row** switches to that sandbox.
 - **The pencil** on a row edits it.
-- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, forget its
-  stored password, remove it from your list.
+- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, managing
+  storefronts, forgetting its stored password, removing it from your list.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
 
 The sandbox you are currently on is listed first and highlighted, so the row actions you
@@ -129,23 +129,56 @@ inside the editor and does that better.
 
 **A storefront** needs one thing the hostname cannot supply. An instance hosts as many sites as
 the project defines, and their ids are only discoverable through an authenticated API call this
-extension does not make — so the first time you ask, it asks you, and offers to remember the
-answer:
+extension does not make — so the first time you ask, it asks you.
+
+It asks **once**. A project's sites are a property of the project, not of the box it is
+deployed to: `RefArch` is `RefArch` on dev, QA and staging. So the answer is stored once for the
+whole list and every sandbox inherits it:
 
 ```json
 {
-  "id": "dev",
-  "hostname": "abcd-001.dx.commercecloud.salesforce.com",
-  "sites": ["RefArch", "RefArchGlobal"]
+  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
+  "sandboxes": [
+    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" },
+    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
+  ]
 }
 ```
 
-It asks which kind you are entering first — a **site id** or a **full URL** — rather than
-leaving you to guess what one box wants. A site id becomes the generic storefront path on that
-instance; a URL is opened exactly as written, which is what a site on its own domain needs.
+A storefront is either a **site id** or a **full URL**, and the extension asks which you are
+entering rather than leaving you to guess what one box wants. A site id becomes the generic
+storefront path on whichever instance you open it from; a URL is opened exactly as written,
+which is what a site on its own domain needs.
 
-With several listed, it asks which one to open. To add or remove them later, use the pencil on
-the row and choose **Storefronts**.
+You can **name** one. `RefArchGlobal` says little and a URL says less, so the last step offers
+an optional label — that is what the picker shows, with the underlying site id beside it.
+Leave it blank and the site id is used as-is.
+
+Nothing asks you to confirm the save. Choosing to add a storefront is already the decision to
+keep it.
+
+**To add or remove them**, use **Storefronts…** on the `⋯` menu. That edits the shared list, so
+a change reaches every sandbox.
+
+### When one sandbox really is different
+
+Occasionally an instance hosts something the others do not — someone trying a new site on one
+box. Open the **pencil** on that row and choose **Storefronts**: anything added there belongs to
+that entry alone, and the entry stops inheriting the shared list entirely.
+
+```json
+{
+  "sites": ["RefArch"],
+  "sandboxes": [
+    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" },
+    { "id": "trial", "hostname": "abcd-002.dx.commercecloud.salesforce.com", "sites": ["NewSite"] }
+  ]
+}
+```
+
+`trial` shows `NewSite` and nothing else. Overriding rather than merging keeps the question
+answerable: either a sandbox's storefronts are the shared ones, or they are exactly what it
+lists. The same screen has **Use the shared storefronts instead**, which drops the override.
 
 ## Settings
 

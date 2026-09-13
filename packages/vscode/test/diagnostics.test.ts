@@ -106,6 +106,7 @@ describe('the report leaks nothing', () => {
           source: 'project',
         },
       ],
+      sites: [],
       problems: [],
       exposure: { kind: 'exposed', repositoryRoot: dir },
     };

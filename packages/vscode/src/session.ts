@@ -16,6 +16,7 @@ import {
   type DwJson,
   type DwJsonExposure,
   type Sandbox,
+  type Storefront,
   checkDwJsonExposure,
   loadSandboxes,
   locateDwJson,
@@ -43,6 +44,8 @@ export type Session =
       /** The configured sandbox matching the current target, when there is one. */
       active?: Sandbox;
       sandboxes: Sandbox[];
+      /** Storefronts shared by every sandbox in the list. */
+      sites: Storefront[];
       /** Problems found in the sandbox lists, surfaced on demand rather than as popups. */
       problems: string[];
       exposure: DwJsonExposure;
@@ -109,6 +112,7 @@ export function readSession(): Session {
     projectDir,
     dwJson,
     sandboxes: list.sandboxes,
+    sites: list.sites,
     problems: list.problems.map((problem) => problem.message),
     exposure: checkDwJsonExposure(located.path),
   };

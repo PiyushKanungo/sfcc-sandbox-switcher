@@ -16,14 +16,18 @@ import {
   credentialAccount,
   logsUrl,
   sandboxLabel,
+  setSharedStorefronts,
+  storefrontLabel,
   storefrontUrl,
+  storefrontsFor,
   updateSandbox,
+  type Storefront,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { listFileFor } from './list-files';
 import { removeSandboxEntry } from './remove-sandbox';
-import { describeStorefront, promptForStorefront } from './storefronts';
+import { describeStorefront, manageStorefronts, promptForStorefront } from './storefronts';
 import type { Session } from './session';
 import { offerToReplaceActivePassword } from './update-password';
 
@@ -59,113 +63,147 @@ async function openLogs(sandbox: Sandbox): Promise<boolean> {
 }
 
 /**
- * Open a storefront, asking which one when the instance hosts several.
+ * Open a storefront, asking which one when the project has several.
  *
- * Unlike Business Manager and the logs, this needs something the hostname cannot supply. An
- * instance hosts as many sites as the project defines, and their ids are only knowable through
- * an authenticated API call this tool does not make — so the first time, it asks, and offers
- * to remember the answer.
+ * Unlike Business Manager and the logs, this needs something the hostname cannot supply: an
+ * instance hosts as many sites as the project defines, and their ids are only knowable
+ * through an authenticated API call this tool does not make. So the first time, it asks —
+ * once, for the whole list, because a project's sites do not change with the box it is
+ * deployed to.
  *
- * @returns true when the sandbox entry changed, so the caller refreshes.
+ * @returns true when a list file changed, so the caller refreshes.
  */
 async function openStorefront(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
 ): Promise<boolean> {
-  const sites = sandbox.sites ?? [];
+  const sites = storefrontsFor(sandbox, session.sites);
 
-  if (sites.length === 1) {
-    return openSite(sandbox, sites[0] as string, session, false);
-  }
-
-  if (sites.length > 1) {
-    interface StorefrontItem extends vscode.QuickPickItem {
-      /** Absent on the row that adds a new one. */
-      site?: string;
-    }
-
-    const items: StorefrontItem[] = [
-      ...sites.map((site) => ({ ...describeStorefront(site), site })),
-      // Same place the sandbox picker keeps its own "Add…": at the bottom of the list you
-      // are already looking at, rather than behind a different menu.
-      { label: '$(add) Add a storefront…', detail: 'A site id, or a URL for its own domain' },
-    ];
-
-    const picked = await vscode.window.showQuickPick(items, {
-      title: `${sandboxLabel(sandbox)} — which storefront?`,
-    });
-    if (picked === undefined) {
-      return false;
-    }
-
-    if (picked.site !== undefined) {
-      return openSite(sandbox, picked.site, session, false);
-    }
-
-    const added = await promptForStorefront(sandbox);
+  if (sites.length === 0) {
+    const added = await promptForStorefront(sandbox.hostname);
     if (added === undefined) {
       return false;
     }
-    if (sites.includes(added)) {
-      void vscode.window.showInformationMessage('That storefront is already on this sandbox.');
-      return false;
-    }
-
-    // Saved without asking: choosing "Add" is the answer to "do you want to keep this?", and
-    // asking again would be asking the same question twice.
-    const saved = saveStorefront(sandbox, added, session);
-    await openSite(sandbox, added, session, false);
+    // Saved without a confirmation. Choosing to add one *is* the answer to "keep this?", and
+    // the toast that used to ask sat in the corner where it was ignored anyway.
+    const saved = saveStorefront(sandbox, [added], session);
+    await openSite(sandbox, added, session);
     return saved;
   }
 
-  const site = await promptForStorefront(sandbox);
-  if (site === undefined) {
+  if (sites.length === 1) {
+    await openSite(sandbox, sites[0] as Storefront, session);
     return false;
   }
 
-  return openSite(sandbox, site, session, true);
+  interface StorefrontItem extends vscode.QuickPickItem {
+    /** Absent on the row that adds a new one. */
+    storefront?: Storefront;
+  }
+
+  const items: StorefrontItem[] = [
+    ...sites.map((storefront) => ({ ...describeStorefront(storefront), storefront })),
+    // The same place the sandbox picker keeps its own "Add…": at the bottom of the list you
+    // are already looking at, rather than behind a menu you have to know about.
+    {
+      label: '$(add) Add a storefront…',
+      detail:
+        sandbox.sites === undefined
+          ? 'Available on every sandbox in your list'
+          : `Adds to ${sandboxLabel(sandbox)} only`,
+    },
+  ];
+
+  const picked = await vscode.window.showQuickPick(items, {
+    title: `${sandboxLabel(sandbox)} — which storefront?`,
+  });
+  if (picked === undefined) {
+    return false;
+  }
+
+  if (picked.storefront !== undefined) {
+    await openSite(sandbox, picked.storefront, session);
+    return false;
+  }
+
+  const added = await promptForStorefront(sandbox.hostname);
+  if (added === undefined) {
+    return false;
+  }
+  if (sites.some((existing) => existing.site === added.site)) {
+    void vscode.window.showInformationMessage('That storefront is already on this list.');
+    return false;
+  }
+
+  const saved = saveStorefront(sandbox, [...sites, added], session);
+  await openSite(sandbox, added, session);
+  return saved;
 }
 
-/** Append a storefront to the sandbox entry. @returns true when the list changed. */
+/**
+ * Manage the storefronts this sandbox sees.
+ *
+ * On the row menu rather than only behind the pencil, because "I saved one and now cannot add
+ * another" was the first thing anyone hit. Edits the shared list, which is what a sandbox
+ * uses unless it has been given its own.
+ *
+ * @returns true when a list file changed.
+ */
+async function manageStorefrontsFor(
+  sandbox: Sandbox,
+  session: Session & { kind: 'ready' },
+): Promise<boolean> {
+  const perSandbox = sandbox.sites !== undefined;
+  const updated = await manageStorefronts(sandbox, {
+    sites: storefrontsFor(sandbox, session.sites),
+    shared: session.sites,
+    perSandbox,
+  });
+  if (updated === undefined) {
+    return false;
+  }
+
+  return saveStorefront(sandbox, updated, session);
+}
+
+/**
+ * Write a storefront list back.
+ *
+ * Where it goes follows what the sandbox is already doing: an entry with its own list keeps
+ * editing that, and everything else edits the list shared by every sandbox. `null` clears an
+ * entry's own list so it inherits again.
+ *
+ * @returns true when the file changed.
+ */
 function saveStorefront(
   sandbox: Sandbox,
-  site: string,
+  sites: Storefront[] | null,
   session: Session & { kind: 'ready' },
 ): boolean {
+  const file = listFileFor(sandbox, session);
   try {
-    return updateSandbox(listFileFor(sandbox, session), sandbox.id, {
-      sites: [...(sandbox.sites ?? []), site],
-    });
+    if (sandbox.sites !== undefined) {
+      return updateSandbox(file, sandbox.id, { sites: sites === null || sites.length === 0 ? null : sites });
+    }
+    setSharedStorefronts(file, sites);
+    return true;
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);
     return false;
   }
 }
 
-/** Open one storefront, optionally offering to remember it on the sandbox entry. */
+/** Open one storefront. */
 async function openSite(
   sandbox: Sandbox,
-  site: string,
-  session: Session & { kind: 'ready' },
-  offerToSave: boolean,
-): Promise<boolean> {
+  storefront: Storefront,
+  _session: Session & { kind: 'ready' },
+): Promise<void> {
   try {
-    await vscode.env.openExternal(vscode.Uri.parse(storefrontUrl(sandbox.hostname, site)));
+    await vscode.env.openExternal(vscode.Uri.parse(storefrontUrl(sandbox.hostname, storefront.site)));
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not open the storefront: ${(error as Error).message}`);
-    return false;
   }
-
-  if (!offerToSave) {
-    return false;
-  }
-
-  const choice = await vscode.window.showInformationMessage(
-    `Remember this storefront for ${sandboxLabel(sandbox)}?`,
-    'Save it',
-    'Not now',
-  );
-  return choice === 'Save it' ? saveStorefront(sandbox, site, session) : false;
 }
 
 async function forgetPassword(
@@ -205,6 +243,14 @@ async function forgetPassword(
  *
  * @returns whether anything changed, so the caller knows to refresh.
  */
+/** What the "Open storefront" row says it will do, before you commit to it. */
+function storefrontDetail(sandbox: Sandbox, session: Session & { kind: 'ready' }): string {
+  const sites = storefrontsFor(sandbox, session.sites);
+  return sites.length === 0
+    ? 'Ask which site, and remember it for every sandbox'
+    : sites.map((storefront) => storefrontLabel(storefront)).join(' · ');
+}
+
 export async function showSandboxActions(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
@@ -218,11 +264,16 @@ export async function showSandboxActions(
     },
     {
       label: '$(browser) Open storefront',
+      detail: storefrontDetail(sandbox, session),
+      run: () => openStorefront(sandbox, session),
+    },
+    {
+      label: '$(list-unordered) Storefronts…',
       detail:
         sandbox.sites === undefined
-          ? 'Ask which site, and offer to remember it'
-          : sandbox.sites.join(' · '),
-      run: () => openStorefront(sandbox, session),
+          ? 'Add or remove the sites every sandbox shows'
+          : `${sandboxLabel(sandbox)} has its own list`,
+      run: () => manageStorefrontsFor(sandbox, session),
     },
     {
       label: '$(output) Open logs',
