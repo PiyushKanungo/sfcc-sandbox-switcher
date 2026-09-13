@@ -214,7 +214,10 @@ describe('the title-bar key', () => {
     await secrets.store(account('abcd-001'), 'expired');
 
     responses.quickPickTitleButton.push(true);
-    // Then the update flow: which sandbox, the new password, and the scope.
+    // The key opens a chooser first, then the update flow.
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Update password')),
+    );
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('dev')),
     );

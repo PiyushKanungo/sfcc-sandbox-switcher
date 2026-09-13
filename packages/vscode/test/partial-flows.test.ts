@@ -229,6 +229,9 @@ describe('abandoning a password update', () => {
     await secrets.store(ACCOUNT_DEV, 'original-password');
     const before = snapshot(dir, secrets);
 
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Update password')),
+    );
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
     responses.inputBox.push('rotated-password');
     responses.quickPick.push(undefined);

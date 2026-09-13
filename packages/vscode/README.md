@@ -96,7 +96,7 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 - **The pencil** on a row edits it.
 - **The `⋯`** on a row opens the rest: Open Business Manager, forget its stored password,
   remove it from your list.
-- **The key** in the picker's title bar updates a Business Manager password.
+- **The key** in the picker's title bar updates or forgets Business Manager passwords.
 
 Everything is also in the command palette (`Ctrl+Shift+P`, type `SFCC`), which is the only
 place **Show Diagnostics** lives.
@@ -109,7 +109,7 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Add Sandbox** | Save a new sandbox, choosing where the list is kept |
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
-| **SFCC Sandbox: Update Password** | Change a stored password, optionally across every sandbox that uses the same account |
+| **SFCC Sandbox: Update or Forget Passwords** | Apply a new password across several sandboxes, or forget the stored ones so each is asked for again |
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
@@ -117,10 +117,19 @@ place **Show Diagnostics** lives.
 ## When your Business Manager password expires
 
 Most teams authenticate to every sandbox with one Business Manager account, and most
-employers expire it on a schedule. **SFCC Sandbox: Update Password** asks for the new password
-once and offers to apply it to every sandbox filed under that username, so a rotation is one
-prompt rather than one per instance. If the sandbox you are currently on is among them,
-`dw.json` is updated too, so uploads keep working without switching away and back.
+employers expire it on a schedule. The key in the picker's title bar offers two ways through
+that, because they fail differently rather than because one is better.
+
+**Update password** takes the new one once and applies it to every sandbox filed under that
+username, so a rotation is a single prompt. If the sandbox you are currently on is among them,
+`dw.json` is updated too, so uploads keep working without switching away and back. The catch
+is that it stores whatever you typed without any way to check it — a typo becomes several
+instances that quietly fail to upload.
+
+**Forget all stored passwords** removes them instead, so the next switch to each sandbox asks
+again. More typing, spread across the days you actually visit each instance, but it cannot
+store a wrong value and it is the only option that copes with instances whose passwords have
+diverged. It does not touch `dw.json`.
 
 Each instance keeps its own keychain entry rather than sharing one. Writing the same value to
 several entries costs nothing and means forgetting one instance does not forget the rest.

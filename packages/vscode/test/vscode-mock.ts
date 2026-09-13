@@ -294,8 +294,12 @@ export const window = {
       : queued;
   },
 
-  async showWarningMessage(message: string, ..._rest: unknown[]): Promise<string | undefined> {
-    shown.warnings.push(message);
+  async showWarningMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
+    // A modal's detail is user-visible text like any other, so it is recorded too — the
+    // canary tests that assert no secret is ever shown would otherwise miss it entirely.
+    const options = rest[0] as { modal?: boolean; detail?: string } | undefined;
+    const detail = typeof options?.detail === 'string' ? ` ${options.detail}` : '';
+    shown.warnings.push(message + detail);
     return responses.warningMessage.shift();
   },
 

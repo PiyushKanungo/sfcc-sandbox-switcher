@@ -61,8 +61,16 @@ function activateExtension(): TestSecretStorage {
   return secrets;
 }
 
+/** Choose "Update password…" from the chooser the command now opens with. */
+function chooseUpdate(): void {
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes('Update password')),
+  );
+}
+
 /** Pick the sandbox by id, then the scope option whose label contains `scope`. */
 function drive(sandboxId: string, password: string, scope?: string): void {
+  chooseUpdate();
   responses.quickPick.push((items: Array<{ description?: string; label: string }>) =>
     items.find((item) => item.label.includes(sandboxId)),
   );
@@ -175,6 +183,7 @@ describe('when there is nothing to update', () => {
       '{\n  "hostname": "abcd-009.dx.commercecloud.salesforce.com"\n}\n',
     );
 
+    chooseUpdate();
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     expect(mock.shown.information.join(' ')).toContain('No sandbox has a username');

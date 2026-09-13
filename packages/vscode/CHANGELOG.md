@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+**New: forget all stored passwords.** The key in the picker's title bar now offers two ways
+through a rotation instead of one.
+
+Updating applies a password you type to several sandboxes at once. It is less work, and it can
+be wrong: it stores whatever you typed without any way to check it, so a typo becomes several
+instances that quietly fail to upload with nothing pointing at the cause.
+
+Forgetting removes the stored passwords instead, so the next switch to each sandbox asks
+again. More typing, spread across the days you actually visit each one — but it cannot store a
+wrong value, it needs no knowledge of the new password, and it is the only option that copes
+with instances whose passwords have diverged. It leaves `dw.json` alone.
+
+The confirmation names the accounts affected and counts only passwords that actually exist,
+rather than the size of your sandbox list.
+
 ## 0.4.1
 
 Adds the demo recording to the extension page, so what this does is visible before you install

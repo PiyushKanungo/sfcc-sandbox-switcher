@@ -1,11 +1,20 @@
 /**
- * Rotating a Business Manager password (R7).
+ * Dealing with a Business Manager password that has changed (R7).
  *
- * Many SFCC teams authenticate to every instance with the same Business Manager account, and
- * corporate policy expires it on a fixed cycle. Without this, a rotation means switching to
- * each sandbox in turn and retyping the same password once per instance — tedious enough that
- * people paste it into a text file to get through it, which is the behaviour this extension
- * exists to eliminate.
+ * Many SFCC teams authenticate to every instance with the same account, and corporate policy
+ * expires it on a fixed cycle. Left alone, that means switching to each sandbox in turn and
+ * retyping the same password once per instance — tedious enough that people paste it into a
+ * text file to get through it, which is the behaviour this extension exists to eliminate.
+ *
+ * Two ways out, because they fail differently rather than because one is a worse version of
+ * the other:
+ *
+ * - **Update** takes the new password once and writes it to several accounts. Less typing,
+ *   but it writes whatever you typed without any way to check it: a typo becomes several
+ *   instances that silently fail to upload, with nothing pointing at the cause.
+ * - **Forget** removes stored passwords so the next switch asks again. More typing, spread
+ *   over the days you actually visit each instance — but it cannot store a wrong value, and
+ *   it is the only option that copes with instances whose passwords have diverged.
  *
  * Credentials stay keyed per `username@hostname` rather than being pooled into one shared
  * entry. Pooling would make rotation a single write, but it would also mean the password for
@@ -175,4 +184,99 @@ export async function updatePassword(
   );
 
   return true;
+}
+
+/**
+ * Forget every stored password, so the next switch to each instance asks again.
+ *
+ * The blunt instrument, and deliberately so. It cannot write a wrong value, it needs no
+ * knowledge of what the new password is, and it is the only thing here that copes with
+ * instances whose passwords have diverged. The cost is retyping, spread across the days the
+ * developer actually visits each instance.
+ *
+ * @returns true when anything was removed.
+ */
+export async function forgetAllPasswords(
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+): Promise<boolean> {
+  const accounts = accountsFor(session);
+
+  // Only entries that actually exist, so the confirmation states a real number rather than
+  // the size of the sandbox list.
+  const stored: Account[] = [];
+  for (const account of accounts) {
+    if ((await secrets.get(credentialAccount(account.username, account.sandbox.hostname))) !== undefined) {
+      stored.push(account);
+    }
+  }
+
+  if (stored.length === 0) {
+    void vscode.window.showInformationMessage('There are no stored passwords to forget.');
+    return false;
+  }
+
+  const usernames = [...new Set(stored.map((account) => account.username))];
+
+  // Modal: this is unrecoverable, and the developer is about to lose the ability to upload
+  // until they have the new password to hand.
+  const confirmed = await vscode.window.showWarningMessage(
+    stored.length === 1
+      ? 'Forget the stored password for 1 sandbox?'
+      : `Forget the stored passwords for ${stored.length} sandboxes?`,
+    {
+      modal: true,
+      detail:
+        `${usernames.length === 1 ? 'Account' : 'Accounts'}: ${usernames.join(', ')}.
+
+` +
+        'You will be asked for the password again the next time you switch to each one. ' +
+        'Nothing else changes, and dw.json is not touched.',
+    },
+    'Forget them',
+  );
+  if (confirmed !== 'Forget them') {
+    return false;
+  }
+
+  for (const account of stored) {
+    await secrets.delete(credentialAccount(account.username, account.sandbox.hostname));
+  }
+
+  void vscode.window.showInformationMessage(
+    stored.length === 1
+      ? 'Forgot 1 stored password. You will be asked for it on the next switch.'
+      : `Forgot ${stored.length} stored passwords. You will be asked for each on the next switch.`,
+  );
+  return true;
+}
+
+/**
+ * Offer both ways of dealing with a changed password.
+ *
+ * Fronted by one button rather than two commands: from the developer's side this is a single
+ * moment — "my password changed" — and the choice is only about how much they want to type
+ * now versus later.
+ */
+export async function handlePasswordChange(
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+): Promise<boolean> {
+  const picked = await vscode.window.showQuickPick(
+    [
+      {
+        label: '$(key) Update password…',
+        detail: 'Enter the new password once and apply it to several sandboxes now',
+        run: () => updatePassword(session, secrets),
+      },
+      {
+        label: '$(trash) Forget all stored passwords',
+        detail: 'Ask for the password again the next time you switch to each sandbox',
+        run: () => forgetAllPasswords(session, secrets),
+      },
+    ],
+    { title: 'Business Manager password' },
+  );
+
+  return picked === undefined ? false : picked.run();
 }

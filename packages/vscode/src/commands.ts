@@ -13,7 +13,7 @@ import { showDiagnostics } from './diagnostics';
 import { editSandbox, editSandboxEntry } from './edit-sandbox';
 import { runRemoveSandbox } from './remove-sandbox';
 import { showSandboxActions } from './sandbox-actions';
-import { updatePassword } from './update-password';
+import { handlePasswordChange } from './update-password';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
 import { pickTarget, switchTo } from './switch';
@@ -79,7 +79,7 @@ async function runSwitch(context: CommandContext): Promise<void> {
   }
 
   if (choice.kind === 'passwords') {
-    if (await updatePassword(ready, context.secrets)) {
+    if (await handlePasswordChange(ready, context.secrets)) {
       context.refresh();
     }
     return;
@@ -163,7 +163,7 @@ export function registerCommands(context: CommandContext): vscode.Disposable[] {
 
     vscode.commands.registerCommand('sfccSandboxSwitcher.updatePassword', async () => {
       const ready = context.requireReady();
-      if (ready !== undefined && (await updatePassword(ready, context.secrets))) {
+      if (ready !== undefined && (await handlePasswordChange(ready, context.secrets))) {
         context.refresh();
       }
     }),

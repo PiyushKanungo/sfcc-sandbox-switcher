@@ -2,7 +2,7 @@
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
   "description": "See which SFCC sandbox you are pointed at, and switch instances without editing dw.json by hand.",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "license": "MIT",
   "publisher": "piyushkanungo",
   "private": true,
@@ -66,7 +66,7 @@
       },
       {
         "command": "sfccSandboxSwitcher.updatePassword",
-        "title": "Update Password",
+        "title": "Update or Forget Passwords",
         "category": "SFCC Sandbox"
       },
       {

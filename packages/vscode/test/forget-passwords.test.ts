@@ -1,0 +1,217 @@
+/**
+ * Forgetting stored passwords after a rotation.
+ *
+ * The blunt counterpart to updating them. Updating writes whatever the developer typed to
+ * several accounts at once, which is less work and can be wrong — a typo becomes several
+ * instances that silently fail to upload with nothing pointing at the cause. Forgetting
+ * cannot store a wrong value, needs no knowledge of the new password, and is the only option
+ * that copes with instances whose passwords have diverged.
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { activate } from '../src/extension';
+import {
+  TestSecretStorage,
+  registeredCommands,
+  resetMock,
+  responses,
+  setWorkspaceFolder,
+  shown,
+} from './vscode-mock';
+import * as mock from './vscode-mock';
+
+const USER = 'first.last@example.com';
+const OTHER_USER = 'second.person@example.com';
+
+const DW_JSON = [
+  '{',
+  '  "hostname": "abcd-001.dx.commercecloud.salesforce.com",',
+  `  "username": "${USER}",`,
+  '  "password": "still-here",',
+  '  "code-version": "version1",',
+  '  "cartridge": ["app_storefront"]',
+  '}',
+  '',
+].join('\n');
+
+const SANDBOXES = [
+  { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com', username: USER },
+  { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com', username: USER },
+  { id: 'partner', hostname: 'efgh-003.dx.commercecloud.salesforce.com', username: OTHER_USER },
+];
+
+const account = (username: string, host: string): string =>
+  `dw-json-manager:${username}@${host}.dx.commercecloud.salesforce.com`;
+
+const temporaryDirectories: string[] = [];
+
+function makeWorkspace(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-forget-'));
+  temporaryDirectories.push(dir);
+  fs.writeFileSync(path.join(dir, 'dw.json'), DW_JSON);
+  fs.writeFileSync(
+    path.join(dir, 'sandboxes.json'),
+    JSON.stringify({ sandboxes: SANDBOXES }, null, 2),
+  );
+  setWorkspaceFolder(dir);
+  return dir;
+}
+
+function activateExtension(): TestSecretStorage {
+  const secrets = new TestSecretStorage();
+  activate({ secrets, subscriptions: [] } as never);
+  return secrets;
+}
+
+/** Choose "Forget all stored passwords" from the chooser the command opens with. */
+function chooseForget(): void {
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes('Forget all')),
+  );
+}
+
+/** Store a password for every sandbox, as a developer mid-cycle would have. */
+async function storeAll(secrets: TestSecretStorage): Promise<void> {
+  await secrets.store(account(USER, 'abcd-001'), 'expired');
+  await secrets.store(account(USER, 'abcd-002'), 'expired');
+  await secrets.store(account(OTHER_USER, 'efgh-003'), 'expired');
+}
+
+beforeEach(() => {
+  resetMock();
+  registeredCommands.clear();
+  mock.state.configuration = {};
+});
+
+afterAll(() => {
+  for (const dir of temporaryDirectories) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('forgetting every stored password', () => {
+  it('removes them all once confirmed', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(secrets.secrets.size).toBe(0);
+  });
+
+  it('removes nothing when the confirmation is declined', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    chooseForget();
+    responses.warningMessage.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(secrets.secrets.size).toBe(3);
+  });
+
+  it('leaves dw.json alone', async () => {
+    // Forgetting a stored password does not change where uploads go, and rewriting the
+    // connection file would suggest otherwise.
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+    const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
+  });
+
+  it('counts only the passwords that actually exist', async () => {
+    // The confirmation has to state a real number, not the size of the sandbox list, or the
+    // developer cannot tell what they are about to lose.
+    makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(account(USER, 'abcd-001'), 'expired');
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(shown.warnings.join(' ')).toContain('1 sandbox');
+    expect(shown.warnings.join(' ')).not.toContain('3 sandboxes');
+  });
+
+  it('says so when there is nothing stored', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+
+    chooseForget();
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(shown.information.join(' ')).toContain('no stored passwords to forget');
+    expect(secrets.secrets.size).toBe(0);
+  });
+
+  it('names the accounts affected, so the scope is visible before confirming', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    const warning = shown.warnings.join(' ');
+    expect(warning).toContain(USER);
+    expect(warning).toContain(OTHER_USER);
+  });
+});
+
+describe('the next switch after forgetting', () => {
+  it('asks for the password again', async () => {
+    // The whole point: the credential is gone, so the ordinary switch flow prompts.
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    // Now switch to QA, which had a stored password a moment ago.
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('qa')),
+    );
+    responses.inputBox.push('the-new-password');
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('abcd-002');
+    expect(secrets.secrets.get(account(USER, 'abcd-002'))).toBe('the-new-password');
+  });
+});
+
+describe('no password is ever echoed', () => {
+  it('keeps values out of every message, even while removing them', async () => {
+    const CANARY = 'SUPERSECRET-CANARY-8820';
+    makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(account(USER, 'abcd-001'), CANARY);
+
+    chooseForget();
+    responses.warningMessage.push('Forget them');
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    const everythingShown = [
+      ...shown.information,
+      ...shown.warnings,
+      ...shown.errors,
+      ...shown.statusMessages,
+    ].join(' ');
+    expect(everythingShown).not.toContain(CANARY);
+  });
+});
