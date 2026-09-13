@@ -88,8 +88,22 @@ export async function pickTarget(
   picker.matchOnDetail = true;
   picker.buttons = [PASSWORDS_BUTTON];
 
+  /**
+   * The list, with the instance you are on at the top.
+   *
+   * Every row carries actions that apply to that row — open Business Manager, the logs, a
+   * storefront — and the sandbox you want those for is overwhelmingly the one you are already
+   * pointed at. Leaving it in list order means scrolling past everything else to reach the
+   * thing you are working in, and the longer the list the worse that gets.
+   *
+   * It also makes the safe default literal rather than arranged: the row Enter activates is
+   * the first one, and the first one is where you already are.
+   */
   const configured = (): QuickPickSandboxItem[] =>
-    session.sandboxes.map((sandbox) => {
+    [
+      ...session.sandboxes.filter((sandbox) => sandbox.hostname === session.hostname),
+      ...session.sandboxes.filter((sandbox) => sandbox.hostname !== session.hostname),
+    ].map((sandbox) => {
       const isActive = sandbox.hostname === session.hostname;
       const badges = [
         sandbox.protected ? '$(shield) protected' : undefined,
@@ -150,9 +164,10 @@ export async function pickTarget(
       picker.activeItems = [items[0] as QuickPickSandboxItem];
     } else if (typed === '') {
       // Nothing typed: focus the sandbox already in use, so opening the picker to check
-      // where you are and pressing Enter changes nothing. Highlighting the first entry
-      // instead turns a glance at the list into a silent sandbox change — the exact
-      // failure this product exists to prevent.
+      // where you are and pressing Enter changes nothing. Highlighting whatever happens to
+      // be first instead would turn a glance at the list into a silent sandbox change — the
+      // exact failure this product exists to prevent. It is first anyway now, but this is
+      // stated rather than inherited: the guarantee should not rest on the ordering above.
       const current = items.find((item) => item.sandbox?.hostname === session.hostname);
       picker.activeItems = current === undefined ? [] : [current];
     } else {

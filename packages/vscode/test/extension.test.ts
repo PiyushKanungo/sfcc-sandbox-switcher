@@ -432,6 +432,28 @@ describe('the picker focuses where you already are', () => {
     expect(focused?.label).toContain('Switch to');
   });
 
+  it('puts the active sandbox at the top, whatever order the list file is in', async () => {
+    // Every row carries actions that apply to that row — Business Manager, logs, storefront —
+    // and the sandbox you want those for is almost always the one you are already on. Third
+    // in a long list means scrolling to reach the thing you are working in.
+    makeWorkspace({
+      dwJson: DW_JSON.replace('abcd-001', 'efgh-003'),
+      sandboxes,
+    });
+    activateExtension();
+
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const labels = (mock.lastQuickPick?.items as Array<{ label: string }>).map(
+      (item) => item.label,
+    );
+    expect(labels[0]).toContain('integration');
+    // And everything else keeps the order it was written in, rather than being sorted.
+    expect(labels[1]).toContain('dev');
+    expect(labels[2]).toContain('qa');
+  });
+
   it('does not force focus when the active host is not in the list', async () => {
     makeWorkspace({ dwJson: DW_JSON, sandboxes: [sandboxes[1]] });
     activateExtension();

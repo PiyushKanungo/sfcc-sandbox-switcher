@@ -2,6 +2,12 @@
 
 ## 0.5.1
 
+**The sandbox you are on sits at the top of the picker.** Every row carries actions that apply
+to that row — Business Manager, the logs, a storefront — and the instance you want those for is
+almost always the one you are already pointed at. Buried three deep in a long list, reaching it
+meant scrolling past everything else first. The rest of the list keeps the order you wrote it
+in.
+
 **Updating a password asks what changed, not where to start.** It used to open with "which
 sandbox?" and only afterwards ask how far to apply the answer — which put the mechanical
 question first and, for a team that uses one Business Manager account everywhere, asked

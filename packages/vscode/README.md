@@ -98,6 +98,9 @@ Almost everything lives in the sandbox picker — click the status bar indicator
   stored password, remove it from your list.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
 
+The sandbox you are currently on is listed first and highlighted, so the row actions you
+reach for most are at the top and pressing Enter on an unchanged picker moves you nowhere.
+
 Everything is also in the command palette (`Ctrl+Shift+P`, type `SFCC`), which is the only
 place **Show Diagnostics** lives.
 
