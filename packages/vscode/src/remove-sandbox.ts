@@ -9,6 +9,7 @@
 
 import { credentialAccount, removeSandbox, sandboxLabel, type Sandbox } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { offerToAdd } from './add-sandbox';
 import { listFileFor } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
@@ -65,7 +66,7 @@ export async function runRemoveSandbox(
   secrets: SecretStorageCredentialStore,
 ): Promise<boolean> {
   if (session.sandboxes.length === 0) {
-    void vscode.window.showInformationMessage('There are no sandboxes to remove.');
+    await offerToAdd('There are no sandboxes to remove yet.', session);
     return false;
   }
 
@@ -77,8 +78,10 @@ export async function runRemoveSandbox(
       sandbox,
     })),
     {
-      title: 'Remove a sandbox',
-      placeHolder: 'This only removes the entry, not the instance',
+      title: 'Remove sandbox — which one?',
+      placeHolder: 'Filter by name or address',
+      // The address is shown in the description column, so it should be searchable there.
+      matchOnDescription: true,
     },
   );
   if (picked === undefined) {
@@ -120,6 +123,8 @@ async function offerToForgetPassword(
   );
   if (choice === 'Forget it') {
     await secrets.delete(account);
-    void vscode.window.showInformationMessage('Password forgotten.');
+    void vscode.window.showInformationMessage(
+      `Forgot the stored password for ${sandboxLabel(sandbox)}.`,
+    );
   }
 }

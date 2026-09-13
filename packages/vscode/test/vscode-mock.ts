@@ -38,6 +38,12 @@ export class ThemeIcon {
 export class MarkdownString {
   supportThemeIcons = false;
   constructor(public value = '') {}
+
+  /** Appends text that must never be interpreted as markdown, as the real API does. */
+  appendText(text: string): this {
+    this.value += text;
+    return this;
+  }
 }
 
 export class Uri {
@@ -108,6 +114,8 @@ export const shown = {
   inputBoxTitles: [] as string[],
   /** Action-button labels offered with each information message, in order. */
   informationActions: [] as string[][],
+  /** Validation messages an input box refused a value with. */
+  inputRejections: [] as string[],
 };
 
 export function resetMock(): void {
@@ -123,6 +131,7 @@ export function resetMock(): void {
   responses.informationMessage.length = 0;
   shown.information.length = 0;
   shown.informationActions.length = 0;
+  shown.inputRejections.length = 0;
   shown.warnings.length = 0;
   shown.errors.length = 0;
   shown.statusMessages.length = 0;
@@ -284,7 +293,12 @@ export const window = {
     if (value !== undefined && options?.validateInput !== undefined) {
       const problem = options.validateInput(value);
       if (problem !== undefined) {
-        throw new Error(`Test supplied an input the extension rejected: ${problem}`);
+        shown.inputRejections.push(problem);
+        // Real VS Code refuses to accept the value and leaves the box open; the nearest
+        // equivalent here is that the caller never receives it. Tests that mean to exercise a
+        // rejection assert on `shown.inputRejections`; one that did not mean to gets a flow
+        // that stops, which is loud enough to notice.
+        return undefined;
       }
     }
     return value;

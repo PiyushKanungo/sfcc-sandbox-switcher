@@ -13,7 +13,6 @@ import {
   credentialAccount,
   normalizeHostname,
   shortenHostname,
-  storefrontLabel,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import type { SecretStorageCredentialStore } from './secret-storage';
@@ -26,7 +25,7 @@ export type SwitchTarget =
 
 interface QuickPickSandboxItem extends vscode.QuickPickItem {
   target?: SwitchTarget;
-  action?: 'add' | 'storefronts';
+  action?: 'add' | 'storefronts' | 'save-active';
   /** Set on rows representing a saved sandbox, so the edit button knows what it belongs to. */
   sandbox?: Sandbox;
 }
@@ -41,6 +40,14 @@ interface QuickPickSandboxItem extends vscode.QuickPickItem {
 export type PickerResult =
   | { kind: 'switch'; target: SwitchTarget }
   | { kind: 'add' }
+  /**
+   * Save the instance `dw.json` already points at.
+   *
+   * Offered only when it is not already in the list, which on a first run is every time. The
+   * extension is displaying the address while it asks, so making the developer retype it into
+   * a six-step form was the worst moment in the product.
+   */
+  | { kind: 'save-active' }
   /**
    * The shared storefront list.
    *
@@ -74,7 +81,7 @@ const ACTIONS_BUTTON: vscode.QuickInputButton = {
  */
 const PASSWORDS_BUTTON: vscode.QuickInputButton = {
   iconPath: new vscode.ThemeIcon('key'),
-  tooltip: 'Update a Business Manager password',
+  tooltip: 'Update or forget a Business Manager password',
 };
 
 /**
@@ -91,7 +98,7 @@ export async function pickTarget(
 ): Promise<PickerResult | undefined> {
   const picker = vscode.window.createQuickPick<QuickPickSandboxItem>();
   picker.title = 'Switch SFCC sandbox';
-  picker.placeholder = 'Choose a sandbox, or type a hostname or sandbox id';
+  picker.placeholder = 'Choose a sandbox, or type an address or an on-demand id like abcd-001';
   picker.matchOnDescription = true;
   picker.matchOnDetail = true;
   picker.buttons = [PASSWORDS_BUTTON];
@@ -120,8 +127,10 @@ export async function pickTarget(
 
       return {
         label: `${isActive ? '$(check) ' : ''}${sandbox.label ?? sandbox.id}`,
-        description: shortenHostname(sandbox.hostname),
-        detail: [sandbox.hostname, sandbox.codeVersion, ...badges]
+        // The code version rather than a shortened hostname: the full address is on the next
+        // line, and the version is the other field that decides where your code lands.
+        description: sandbox.codeVersion,
+        detail: [sandbox.hostname, ...badges]
           .filter((part) => part !== undefined && part !== '')
           .join(' · '),
         target: { kind: 'sandbox', sandbox },
@@ -136,14 +145,19 @@ export async function pickTarget(
     action: 'add',
   };
 
+  const saveActiveItem: QuickPickSandboxItem = {
+    label: `$(save) Save ${shortenHostname(session.hostname ?? '')} to your list`,
+    detail: 'The sandbox dw.json points at right now — it is not saved yet',
+    alwaysShow: true,
+    action: 'save-active',
+  };
+
   const storefrontsItem: QuickPickSandboxItem = {
     label: '$(browser) Storefronts…',
     detail:
       session.sites.length === 0
-        ? 'Sites every sandbox can open — none configured yet'
-        : `Sites every sandbox can open · ${session.sites
-            .map((storefront) => storefrontLabel(storefront))
-            .join(' · ')}`,
+        ? 'Storefronts every sandbox can open — none configured yet'
+        : `Storefronts every sandbox can open · ${session.sites.length} configured`,
     action: 'storefronts',
   };
 
@@ -173,6 +187,11 @@ export async function pickTarget(
       }
     }
 
+    // Offered first, because on a first run it is the only row that does anything, and it is
+    // the answer to a question the developer has not been asked yet.
+    if (session.hostname !== undefined && session.active === undefined) {
+      items.unshift(saveActiveItem);
+    }
     items.push(addItem, storefrontsItem);
     picker.items = items;
 
@@ -187,7 +206,13 @@ export async function pickTarget(
       // be first instead would turn a glance at the list into a silent sandbox change — the
       // exact failure this product exists to prevent. It is first anyway now, but this is
       // stated rather than inherited: the guarantee should not rest on the ordering above.
-      const current = items.find((item) => item.sandbox?.hostname === session.hostname);
+      //
+      // When the active host is in no entry, the safe row is the one that saves it rather
+      // than whichever sandbox happens to sort first — leaving focus to chance is how a
+      // glance at an unrecognised target becomes a switch to somewhere else.
+      const current =
+        items.find((item) => item.sandbox?.hostname === session.hostname) ??
+        items.find((item) => item.action === 'save-active');
       picker.activeItems = current === undefined ? [] : [current];
     } else {
       // A filter with no ad-hoc candidate: let the picker choose among what matches.
@@ -206,6 +231,8 @@ export async function pickTarget(
           resolve({ kind: 'add' });
         } else if (selected?.action === 'storefronts') {
           resolve({ kind: 'storefronts' });
+        } else if (selected?.action === 'save-active') {
+          resolve({ kind: 'save-active' });
         } else if (selected?.target !== undefined) {
           resolve({ kind: 'switch', target: selected.target });
         } else {
@@ -283,10 +310,26 @@ async function resolveUsername(
     return current;
   }
 
+  // Offered rather than asked for when every entry agrees: a team on one Business Manager
+  // account has already told us the answer three times over.
+  const known = [
+    ...new Set(
+      session.sandboxes
+        .map((sandbox) => sandbox.username)
+        .filter((name): name is string => name !== undefined && name !== ''),
+    ),
+  ];
+
   return vscode.window.showInputBox({
     title: 'Business Manager username',
     prompt: 'Used to look up the stored password for this instance.',
     placeHolder: 'first.last@example.com',
+    ...(known.length === 1 ? { value: known[0] } : {}),
+    // Pinned open for the same reason as the password prompt that follows it: this is
+    // mid-switch, and clicking away to look the username up would abandon the whole flow.
+    ignoreFocusOut: true,
+    validateInput: (value) =>
+      value.trim() === '' ? 'Enter the Business Manager username.' : undefined,
   });
 }
 

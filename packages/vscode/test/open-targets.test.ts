@@ -438,7 +438,7 @@ describe('editing storefronts', () => {
     enterStorefront('Site id', 'RefArch');
     await runPicker();
 
-    expect(shown.information.join(' ')).toContain('already on this list');
+    expect(shown.inputRejections.join(' ')).toContain('already listed');
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 
@@ -522,7 +522,7 @@ describe('adding a storefront from the picker', () => {
     enterStorefront('Site id', 'RefArch');
     await runPicker();
 
-    expect(shown.information.join(' ')).toContain('already on this list');
+    expect(shown.inputRejections.join(' ')).toContain('already listed');
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 
@@ -675,7 +675,7 @@ describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
       items.find((item) => item.label === 'Storefronts'),
     );
     responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Remove all of this sandbox')),
+      items.find((item) => item.label.includes('Go back to only the shared')),
     );
     await runPicker();
 

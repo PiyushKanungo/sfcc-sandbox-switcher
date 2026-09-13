@@ -99,18 +99,30 @@ export class StatusBar {
             'doing so safely is not possible. Convert it to `dw.json` to switch sandboxes here.',
           ].join('\n'),
         );
-        this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+        // Deliberately uncoloured. A dw.js project is not a dangerous target, it is a
+        // permanent property of the project — and a status bar that is orange forever teaches
+        // the eye to ignore orange, which is the signal the protected warning depends on.
+        this.item.backgroundColor = undefined;
+        this.item.accessibilityInformation = {
+          label: 'SFCC Sandbox Switcher: this project uses dw.js, which cannot be rewritten',
+        };
         this.item.show();
         return;
 
-      case 'unreadable':
+      case 'unreadable': {
         this.item.text = '$(error) dw.json';
-        this.item.tooltip = new vscode.MarkdownString(
-          ['**SFCC Sandbox Switcher**', '', session.message].join('\n'),
-        );
+        // appendText, not interpolation: the message leads with an absolute path, and a
+        // project directory with underscores in it would silently render as italics.
+        const broken = new vscode.MarkdownString('**SFCC Sandbox Switcher**\n\n');
+        broken.appendText(session.message);
+        this.item.tooltip = broken;
+        this.item.accessibilityInformation = {
+          label: 'SFCC Sandbox Switcher: dw.json could not be read',
+        };
         this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
         this.item.show();
         return;
+      }
 
       case 'ready':
         this.renderReady(session);
@@ -120,15 +132,18 @@ export class StatusBar {
 
   private renderReady(session: Session & { kind: 'ready' }): void {
     if (session.hostname === undefined) {
-      this.item.text = '$(server) no sandbox';
+      this.item.text = '$(server) No sandbox';
       this.item.tooltip = new vscode.MarkdownString(
         [
           '**SFCC Sandbox Switcher**',
           '',
-          '`dw.json` has no hostname. Click to choose a sandbox.',
+          '`dw.json` has no address. Click to choose a sandbox.',
         ].join('\n'),
       );
       this.item.backgroundColor = undefined;
+      this.item.accessibilityInformation = {
+        label: 'SFCC Sandbox Switcher: no sandbox selected',
+      };
       this.item.show();
       return;
     }
@@ -139,31 +154,37 @@ export class StatusBar {
 
     const icon = isProtected ? '$(shield)' : '$(server)';
     const version = session.codeVersion === undefined ? '' : ` · ${session.codeVersion}`;
-    const marker = unknown ? ' $(question)' : '';
+    // No question mark when there is no list to be missing from: that state is "new", not
+    // "suspicious", and accusing a first-time user of a hand edit is a poor first contact.
+    const marker = unknown && session.sandboxes.length > 0 ? ' $(question)' : '';
 
     this.item.text = `${icon} ${short}${version}${marker}`;
     this.item.backgroundColor = isProtected
       ? new vscode.ThemeColor('statusBarItem.warningBackground')
       : undefined;
 
-    const lines = [
-      '**Active SFCC sandbox**',
-      '',
-      `Host: \`${session.hostname}\``,
-    ];
+    // Named for the extension like every other state: this is the tooltip somebody hovers
+    // when they are working out which extension owns the item.
+    const lines = ['**SFCC Sandbox Switcher**', ''];
+    if (session.active !== undefined) {
+      // The name first, because it is what the developer thinks in.
+      lines.push(`Sandbox: ${session.active.label ?? session.active.id}`);
+    }
+    lines.push(`Address: \`${session.hostname}\``);
     if (session.codeVersion !== undefined) {
       lines.push(`Code version: \`${session.codeVersion}\``);
-    }
-    if (session.active !== undefined) {
-      lines.push(`Sandbox: ${session.active.label ?? session.active.id}`);
     }
     if (isProtected) {
       lines.push('', '$(shield) **Protected** — switching here asks for confirmation.');
     }
     if (unknown) {
+      // An empty list is a first run, not a suspicion. Telling somebody their file "may have
+      // been edited by hand" on first contact accuses them of something they did not do.
       lines.push(
         '',
-        '$(question) This host is not in your sandbox list. It may have been edited by hand.',
+        session.sandboxes.length === 0
+          ? '$(add) No sandboxes saved yet. Click to save this one.'
+          : '$(question) This address is not in your sandbox list. It may have been edited by hand.',
       );
     }
     if (session.exposure.kind === 'exposed') {
@@ -172,11 +193,30 @@ export class StatusBar {
         '$(warning) `dw.json` is not covered by `.gitignore` — it holds your password in plaintext.',
       );
     }
-    lines.push('', 'Click to switch sandbox.');
+    // The picker is the whole product, and nothing else in the running extension says what
+    // else is behind it.
+    lines.push('', 'Click to switch sandbox, or to open Business Manager, logs and storefronts.');
 
     const tooltip = new vscode.MarkdownString(lines.join('\n'));
     tooltip.supportThemeIcons = true;
     this.item.tooltip = tooltip;
+
+    // The item *is* the product, and both of its risk signals are carried entirely by
+    // codicons, which a screen reader renders as nothing at all.
+    this.item.accessibilityInformation = {
+      label: [
+        `Active SFCC sandbox ${short}`,
+        session.codeVersion === undefined ? undefined : `code version ${session.codeVersion}`,
+        isProtected ? 'protected' : undefined,
+        unknown
+          ? session.sandboxes.length === 0
+            ? 'not saved to your sandbox list'
+            : 'not in your sandbox list'
+          : undefined,
+      ]
+        .filter((part): part is string => part !== undefined)
+        .join(', '),
+    };
     this.item.show();
   }
 

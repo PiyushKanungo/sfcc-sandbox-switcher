@@ -99,6 +99,12 @@ describe('activation', () => {
   });
 });
 
+/** The tooltip as the user would read it, whichever form it was set in. */
+function tooltipText(): string {
+  const tooltip = mock.lastStatusBarItem?.tooltip;
+  return typeof tooltip === 'string' ? tooltip : (tooltip?.value ?? '');
+}
+
 describe('R1 — the indicator', () => {
   it('shows the shortened hostname and code version', () => {
     makeWorkspace({ dwJson: DW_JSON });
@@ -110,10 +116,24 @@ describe('R1 — the indicator', () => {
   });
 
   it('marks a host that is not in the sandbox list', () => {
+    // A list that exists and does not contain this host: that is what makes it suspicious.
+    makeWorkspace({
+      dwJson: DW_JSON,
+      sandboxes: [{ id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' }],
+    });
+    activateExtension();
+
+    expect(mock.lastStatusBarItem?.text).toContain('$(question)');
+  });
+
+  it('does not mark it when there is no list to be missing from', () => {
+    // A first run is not a hand edit. The marker there reads as an accusation, and the
+    // tooltip used to make it one.
     makeWorkspace({ dwJson: DW_JSON });
     activateExtension();
-    // No sandboxes.json, so the active host is unrecognised.
-    expect(mock.lastStatusBarItem?.text).toContain('$(question)');
+
+    expect(mock.lastStatusBarItem?.text).not.toContain('$(question)');
+    expect(tooltipText()).toContain('No sandboxes saved yet');
   });
 
   it('does not mark a host that is in the list', () => {
@@ -168,7 +188,9 @@ describe('dw.js', () => {
 
     expect(mock.lastStatusBarItem?.visible).toBe(true);
     expect(mock.lastStatusBarItem?.text).toContain('dw.js');
-    expect(mock.lastStatusBarItem?.backgroundColor?.id).toBe('statusBarItem.warningBackground');
+    // Uncoloured on purpose: a dw.js project is a permanent property, not a dangerous target,
+    // and the warning colour has one job — the protected instance.
+    expect(mock.lastStatusBarItem?.backgroundColor).toBeUndefined();
   });
 });
 
@@ -454,7 +476,9 @@ describe('the picker focuses where you already are', () => {
     expect(labels[2]).toContain('qa');
   });
 
-  it('does not force focus when the active host is not in the list', async () => {
+  it('focuses saving the active host when it is in no entry', async () => {
+    // Leaving focus to chance here was the dangerous case: the row VS Code picks is an
+    // arbitrary sandbox, so a glance at an unrecognised target could become a switch.
     makeWorkspace({ dwJson: DW_JSON, sandboxes: [sandboxes[1]] });
     activateExtension();
 
@@ -462,7 +486,8 @@ describe('the picker focuses where you already are', () => {
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 
     const focused = mock.lastQuickPick?.activeItems?.[0] as { label?: string } | undefined;
-    expect(focused).toBeUndefined();
+    expect(focused?.label).toContain('Save');
+    expect(focused?.label).toContain('abcd-001');
   });
 });
 
@@ -684,5 +709,113 @@ describe('R14 — warn when dw.json can be committed', () => {
     activateExtension();
 
     expect(shown.warnings).toEqual([]);
+  });
+});
+
+describe('the first run', () => {
+  // A developer opening a project whose dw.json already points somewhere, with nothing saved.
+  // This was the worst moment in the product: a question mark implying a hand edit, a picker
+  // that did not contain the sandbox they were looking at, and a six-step form asking for a
+  // hostname the status bar was displaying.
+
+  it('offers to save the sandbox dw.json already points at', async () => {
+    makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const labels = (mock.lastQuickPick?.items as Array<{ label: string }>).map((i) => i.label);
+    expect(labels[0]).toContain('Save');
+    expect(labels[0]).toContain('abcd-001');
+  });
+
+  it('saves it in two questions, taking the address and username from dw.json', async () => {
+    const dir = makeWorkspace({ dwJson: DW_JSON });
+    activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Save')),
+    );
+    responses.inputBox.push('dev'); // short name, prefilled with abcd-001
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string; hostname: string; username?: string }>;
+    };
+    expect(list.sandboxes).toHaveLength(1);
+    expect(list.sandboxes[0]).toMatchObject({
+      id: 'dev',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      username: 'first.last@example.com',
+    });
+    // Nothing else was asked for.
+    expect(responses.inputBox).toHaveLength(0);
+    expect(responses.quickPick).toHaveLength(0);
+  });
+
+  it('stops offering once the sandbox is in the list', async () => {
+    makeWorkspace({
+      dwJson: DW_JSON,
+      sandboxes: [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+    });
+    activateExtension();
+
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const labels = (mock.lastQuickPick?.items as Array<{ label: string }>).map((i) => i.label);
+    expect(labels.join(' ')).not.toContain('Save');
+  });
+});
+
+describe('an address typed by hand', () => {
+  it('offers to keep it rather than making you retype it', async () => {
+    const dir = makeWorkspace({
+      dwJson: DW_JSON,
+      sandboxes: [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+    });
+    activateExtension();
+
+    responses.quickPickTyped.push('wxyz-009');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Switch to')),
+    );
+    responses.inputBox.push('password-for-the-new-box');
+    responses.informationMessage.push('Save it');
+    responses.inputBox.push('scratch');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string; hostname: string }>;
+    };
+    expect(list.sandboxes.map((entry) => entry.id)).toEqual(['dev', 'scratch']);
+    expect(list.sandboxes[1]?.hostname).toBe('wxyz-009.dx.commercecloud.salesforce.com');
+  });
+
+  it('does not offer when the target was already saved', async () => {
+    makeWorkspace({
+      dwJson: DW_JSON.replace('abcd-001', 'abcd-002'),
+      sandboxes: [
+        { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+        { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+      ],
+    });
+    activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('dev')),
+    );
+    responses.inputBox.push('a-password');
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(mock.shown.informationActions.flat()).not.toContain('Save it');
   });
 });

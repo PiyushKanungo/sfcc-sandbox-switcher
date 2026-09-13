@@ -100,7 +100,8 @@ function describeSandbox(sandbox: Sandbox, active: boolean): string {
     sandbox.username === undefined ? undefined : 'has username',
   ].filter((flag): flag is string => flag !== undefined);
 
-  return `  - ${sandbox.source.padEnd(7)} ${redactHostname(sandbox.hostname)}${
+  const source = sandbox.source === 'user' ? 'personal' : 'project';
+  return `  - ${source.padEnd(8)} ${redactHostname(sandbox.hostname)}${
     flags.length > 0 ? `  [${flags.join(', ')}]` : ''
   }`;
 }
@@ -118,7 +119,7 @@ export async function buildReport(
 ): Promise<string> {
   const lines: string[] = [];
   const add = (label: string, value: string): void => {
-    lines.push(`${label.padEnd(12)}${value}`);
+    lines.push(`${label.padEnd(14)}${value}`);
   };
 
   lines.push('SFCC Sandbox Switcher — diagnostics');
@@ -163,7 +164,7 @@ export async function buildReport(
   lines.push('');
 
   add('Target', redactHostname(session.hostname));
-  add('Code ver.', session.codeVersion ?? '(not set in dw.json)');
+  add('Code version', session.codeVersion ?? '(not set in dw.json)');
   add('Username', redactUsername(session.dwJson.username));
   add(
     'Matched',
@@ -210,7 +211,7 @@ export async function buildReport(
 
   if (session.problems.length > 0) {
     lines.push('');
-    lines.push(`Problems    ${session.problems.length}`);
+    lines.push(`${'Problems'.padEnd(14)}${session.problems.length}`);
     for (const problem of session.problems) {
       lines.push(`  - ${redactPathsIn(problem)}`);
     }

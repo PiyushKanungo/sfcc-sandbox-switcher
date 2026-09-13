@@ -88,9 +88,15 @@ export function activate(context: vscode.ExtensionContext): void {
             'Convert it to dw.json to switch sandboxes.',
         );
         return undefined;
-      case 'unreadable':
-        void vscode.window.showErrorMessage(session.message);
+      case 'unreadable': {
+        const file = session.file;
+        void vscode.window.showErrorMessage(session.message, 'Open dw.json').then((choice) => {
+          if (choice === 'Open dw.json') {
+            void vscode.window.showTextDocument(vscode.Uri.file(file));
+          }
+        });
         return undefined;
+      }
       case 'none':
         void vscode.window.showInformationMessage(
           'No dw.json found in this workspace. Create one to use the sandbox switcher.',

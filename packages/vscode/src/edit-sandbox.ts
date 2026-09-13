@@ -15,6 +15,7 @@ import {
   updateSandbox,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { PROTECTED_DETAIL, offerToAdd } from './add-sandbox';
 import { listFileFor } from './list-files';
 import { manageStorefronts } from './storefronts';
 import type { Session } from './session';
@@ -40,7 +41,7 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       field: 'hostname',
       label: 'Address',
       description: sandbox.hostname,
-      detail: 'The sandbox this entry points at',
+      detail: 'The instance this entry points at',
       clearable: false,
     },
     {
@@ -95,7 +96,7 @@ async function askForValue(
     // "this site exists only on this box". The shared list is edited from the picker instead.
     const result = await manageStorefronts(
       { sites: sandbox.sites ?? [], shared: session.sites, sandbox },
-      { screen: 'sandbox', sandbox },
+      { screen: 'sandbox', sandbox, existing: sandbox.sites ?? [] },
     );
     if (result === undefined) {
       return undefined;
@@ -119,7 +120,7 @@ async function askForValue(
         { label: 'No', detail: 'Switch without confirmation', value: false },
         {
           label: 'Yes — protected',
-          detail: 'Ask for confirmation before switching here',
+          detail: PROTECTED_DETAIL,
           value: true,
         },
       ],
@@ -177,7 +178,7 @@ async function askForValue(
  */
 export async function editSandbox(session: Session & { kind: 'ready' }): Promise<boolean> {
   if (session.sandboxes.length === 0) {
-    void vscode.window.showInformationMessage('There are no sandboxes to edit yet.');
+    await offerToAdd('There are no sandboxes to edit yet.', session);
     return false;
   }
 
@@ -188,7 +189,7 @@ export async function editSandbox(session: Session & { kind: 'ready' }): Promise
       detail: sandbox.source === 'user' ? 'Personal list' : 'Project list',
       sandbox,
     })),
-    { title: 'Edit sandbox — which one?' },
+    { title: 'Edit sandbox — which one?', matchOnDescription: true },
   );
   if (pickedSandbox === undefined) {
     return false;

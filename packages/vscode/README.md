@@ -61,10 +61,13 @@ directory.
 
 ## Getting started
 
-1. Open a project containing a `dw.json`.
-2. Click the sandbox indicator in the status bar.
-3. Choose **Add a sandbox…**, or just type a sandbox id like `abcd-001` to switch straight
-   away without saving it.
+1. Open a project containing a `dw.json`. The indicator appears, showing the instance you are
+   already pointed at.
+2. Click it. The first row offers to **save that sandbox to your list** — two questions, since
+   the address and username are read from `dw.json`.
+3. From then on the picker switches between saved sandboxes. You can also type an address or
+   an on-demand id like `abcd-001` to switch straight away without saving it; it offers to
+   save that afterwards too.
 
 The extension ships with an empty list and no bundled hostnames.
 
@@ -115,7 +118,9 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
 | **SFCC Sandbox: Update or Forget Passwords** | Store a new password for an account or one sandbox, or forget the stored ones so each is asked for again |
-| **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser (the `⋯` menu also opens the storefront and the logs) |
+| **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
+| **SFCC Sandbox: Open Storefront** | Open a storefront for the active instance |
+| **SFCC Sandbox: Open Logs** | Open the active instance's WebDAV log directory |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
 

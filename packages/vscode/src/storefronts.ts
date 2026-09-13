@@ -62,15 +62,28 @@ export type StorefrontTarget =
  *   which instance it belongs to, because a domain resolves to exactly one.
  * - `sandbox` — the pencil, editing one entry: everything goes to that entry.
  */
-export type AddPolicy =
+export type AddPolicy = { existing: Storefront[] } & (
   | { screen: 'row'; sandbox: Sandbox }
   | { screen: 'shared'; sandboxes: Sandbox[] }
-  | { screen: 'sandbox'; sandbox: Sandbox };
+  | { screen: 'sandbox'; sandbox: Sandbox }
+);
 
 /** A storefront together with where it is to be written. */
 export interface AddedStorefront {
   storefront: Storefront;
   target: StorefrontTarget;
+}
+
+/**
+ * Is this one already on the list being added to?
+ *
+ * Checked in `validateInput`, where the user can still change it, rather than after three
+ * prompts have been answered and discarded. A site id is not a secret, so unlike the values
+ * R13 protects it is safe to reflect the fact of a match.
+ */
+function alreadyListed(policy: AddPolicy, value: string): boolean {
+  const site = value.trim();
+  return policy.existing.some((storefront) => storefront.site === site);
 }
 
 /** Where a storefront of this kind goes under this policy. */
@@ -124,7 +137,7 @@ export async function promptForStorefront(
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: 'Add a storefront — which are you entering?',
+    title: 'Add a storefront — which kind are you entering?',
   });
   if (picked === undefined) {
     return undefined;
@@ -140,9 +153,10 @@ export async function promptForStorefront(
           if (value.trim() === '') {
             return 'Enter the storefront URL.';
           }
-          return isStorefrontUrl(value)
-            ? undefined
-            : 'A storefront URL must begin with https:// or http://.';
+          if (!isStorefrontUrl(value)) {
+            return 'A storefront URL must begin with https:// or http://.';
+          }
+          return alreadyListed(policy, value) ? 'That storefront is already listed.' : undefined;
         },
       })
     : await vscode.window.showInputBox({
@@ -156,10 +170,11 @@ export async function promptForStorefront(
           if (isStorefrontUrl(value)) {
             return 'That looks like a URL. Go back and choose "Full URL" instead.';
           }
-          // The message never quotes the value: this field takes free text (R13).
-          return /^[A-Za-z0-9_-]+$/.test(value.trim())
-            ? undefined
-            : 'A site id may only contain letters, digits, dash and underscore.';
+          if (!/^[A-Za-z0-9_-]+$/.test(value.trim())) {
+            // The message never quotes the value: this field takes free text (R13).
+            return 'A site id may only contain letters, digits, dash and underscore.';
+          }
+          return alreadyListed(policy, value) ? 'That storefront is already listed.' : undefined;
         },
       });
 
@@ -300,7 +315,7 @@ export async function manageStorefronts(
   // Only offered where it means something: this entry has storefronts of its own to drop.
   if (sandbox?.sites !== undefined && sandbox.sites.length > 0) {
     items.push({
-      label: '$(discard) Remove all of this sandbox’s own storefronts',
+      label: '$(discard) Go back to only the shared storefronts',
       detail:
         shared.length === 0
           ? 'Leaves it with none'
@@ -325,7 +340,7 @@ export async function manageStorefronts(
   }
 
   if (picked.action === 'add') {
-    const added = await promptForStorefront(policy);
+    const added = await promptForStorefront({ ...policy, existing: sites });
     if (added === undefined) {
       return undefined;
     }

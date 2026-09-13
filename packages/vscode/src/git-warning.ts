@@ -34,12 +34,12 @@ export function warnAboutExposure(session: Session, warnedAbout: Set<string>): v
     .showWarningMessage(
       'dw.json holds your Business Manager password in plaintext and is not covered by .gitignore.',
       'Add to .gitignore',
-      'Show me',
+      'Open dw.json',
     )
     .then(async (choice) => {
       if (choice === 'Add to .gitignore') {
         await appendToGitignore(repositoryRoot);
-      } else if (choice === 'Show me') {
+      } else if (choice === 'Open dw.json') {
         await vscode.window.showTextDocument(vscode.Uri.file(file));
       }
     });

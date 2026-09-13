@@ -1,11 +1,24 @@
 /**
  * Adding a sandbox to a list (R5).
  *
- * A six-step prompt chain, numbered in the titles because VS Code gives no other progress
- * indication and an unnumbered chain of six boxes feels like it will never end.
+ * A numbered prompt chain, because VS Code gives no other progress indication and an
+ * unnumbered run of boxes feels like it will never end. The count includes the destination:
+ * it used to promise six and then ask a seventh, which is the one thing a progress indicator
+ * must not do.
+ *
+ * There is also a two-question path, `saveActiveSandbox`, for the case that matters most: a
+ * developer opening a project whose `dw.json` already points somewhere, with nothing saved
+ * yet. Everything the long chain asks for is either already in `dw.json` or optional, so
+ * asking six questions to record a hostname the extension is displaying in the status bar is
+ * ceremony. The pencil fills in the rest later, for the people who want it.
  */
 
-import { addSandbox, loadSandboxes, normalizeHostname } from '@dw-json-manager/core';
+import {
+  addSandbox,
+  loadSandboxes,
+  normalizeHostname,
+  shortenHostname,
+} from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { chooseListFile } from './list-files';
 import { type Session, configuredUserListPath } from './session';
@@ -13,14 +26,74 @@ import { type Session, configuredUserListPath } from './session';
 /** On-demand hosts carry a sensible default short name in their first label. */
 const ON_DEMAND_PREFIX = /^([a-z0-9]+-[0-9]+)\./;
 
+/** Shared with the edit flow, which asks the identical question. */
+export const PROTECTED_DETAIL = 'Ask for confirmation before switching here';
+
+/**
+ * Save the instance `dw.json` already points at, in two questions.
+ *
+ * The address and username are read from the file rather than asked for — the extension is
+ * displaying both in the status bar while it asks, so asking is theatre. A short name is
+ * genuinely the developer's to choose, and where the entry is saved decides whether their
+ * team sees it, so those two are asked.
+ */
+export async function saveActiveSandbox(session: Session & { kind: 'ready' }): Promise<void> {
+  const hostname = session.hostname;
+  if (hostname === undefined) {
+    return;
+  }
+
+  const id = await vscode.window.showInputBox({
+    title: `Save ${shortenHostname(hostname)} — short name  ·  step 1 of 2`,
+    prompt: 'A short name for this sandbox, e.g. "dev" or "staging".',
+    placeHolder: 'dev',
+    value: ON_DEMAND_PREFIX.exec(hostname)?.[1] ?? '',
+    validateInput: validateId,
+  });
+  if (id === undefined || id.trim() === '') {
+    return;
+  }
+
+  const destination = await chooseListFile(session, `Save ${id} — where should it be saved?`);
+  if (destination === undefined) {
+    return;
+  }
+
+  const username = typeof session.dwJson.username === 'string' ? session.dwJson.username : '';
+  try {
+    addSandbox(destination, { id, hostname, ...(username === '' ? {} : { username }) });
+    confirmSaved(id, id, destination, session);
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
+  }
+}
+
+/** The short name is the entry's key, so it has to survive being read back out of the file. */
+function validateId(value: string): string | undefined {
+  if (value.trim() === '') {
+    return 'Enter a short name.';
+  }
+  return /^[A-Za-z0-9._-]+$/.test(value)
+    ? undefined
+    : 'A short name may only contain letters, digits, dot, dash and underscore.';
+}
+
 /** Collect the details for a new sandbox and save it to the chosen list. */
 export async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
+  // Adopted rather than asked for when dw.json already has one, which is the common case —
+  // the switch flow falls back to exactly this value anyway, so asking changes nothing.
+  const knownUsername =
+    typeof session.dwJson.username === 'string' && session.dwJson.username !== ''
+      ? session.dwJson.username
+      : undefined;
+
   // Spelled out rather than "1/6", which reads as though it were counting sandboxes rather
-  // than questions.
+  // than questions. The destination is one of them.
+  const total = knownUsername === undefined ? 7 : 6;
   let step = 0;
   const stepTitle = (name: string): string => {
     step += 1;
-    return `Add sandbox — ${name}  ·  step ${step} of 6`;
+    return `Add sandbox — ${name}  ·  step ${step} of ${total}`;
   };
 
   const hostnameInput = await vscode.window.showInputBox({
@@ -54,14 +127,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       'A short name for this sandbox, e.g. "dev" or "staging". Used to identify it in your list.',
     placeHolder: 'dev',
     value: ON_DEMAND_PREFIX.exec(hostname)?.[1] ?? '',
-    validateInput: (value) => {
-      if (value.trim() === '') {
-        return 'Enter a short name.';
-      }
-      return /^[A-Za-z0-9._-]+$/.test(value)
-        ? undefined
-        : 'Use only letters, digits, dot, dash and underscore.';
-    },
+    validateInput: validateId,
   });
   if (id === undefined) {
     return;
@@ -76,13 +142,17 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     return;
   }
 
-  const username = await vscode.window.showInputBox({
-    title: stepTitle('username (optional)'),
-    prompt: 'Business Manager username. Press Enter to keep the suggestion.',
-    value: typeof session.dwJson.username === 'string' ? session.dwJson.username : '',
-  });
-  if (username === undefined) {
-    return;
+  let username = knownUsername ?? '';
+  if (knownUsername === undefined) {
+    const entered = await vscode.window.showInputBox({
+      title: stepTitle('username (optional)'),
+      prompt: 'Business Manager username. Leave blank to be asked on the first switch.',
+      placeHolder: 'first.last@example.com',
+    });
+    if (entered === undefined) {
+      return;
+    }
+    username = entered;
   }
 
   // Deliberately not pre-filled. The code version is the developer's call, not a property of
@@ -105,7 +175,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       { label: 'No', detail: 'Switch without confirmation', value: false },
       {
         label: 'Yes — protected',
-        detail: 'Ask for confirmation before switching here. Use for shared instances.',
+        detail: PROTECTED_DETAIL,
         value: true,
       },
     ],
@@ -115,7 +185,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     return;
   }
 
-  const destination = await chooseListFile(session, 'Add sandbox — where should it be saved?');
+  const destination = await chooseListFile(session, stepTitle('where should it be saved?'));
   if (destination === undefined) {
     return;
   }
@@ -179,4 +249,22 @@ function confirmSaved(
         await vscode.commands.executeCommand('sfccSandboxSwitcher.showDiagnostics');
       }
     });
+}
+
+/**
+ * Say a list is empty, and offer the thing that fixes it.
+ *
+ * A statement with no next action is a dead end, and it is shown at exactly the moment the
+ * developer went looking for the feature — which is the moment they are most willing to set
+ * it up. Lives here rather than beside the other list helpers so that nothing has to import
+ * this module lazily to avoid a cycle.
+ */
+export async function offerToAdd(
+  message: string,
+  session: Session & { kind: 'ready' },
+): Promise<void> {
+  const choice = await vscode.window.showInformationMessage(message, 'Add a sandbox…');
+  if (choice === 'Add a sandbox…') {
+    await runAddSandbox(session);
+  }
 }

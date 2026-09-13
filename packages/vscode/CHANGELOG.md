@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.8.0
+
+Three reviews of the interaction design, the interface copy and the first-run experience.
+Everything here came out of one of them.
+
+**The first run is no longer the worst moment in the product.** Opening a project with a
+`dw.json` and nothing saved used to show a question mark meaning "this may have been edited by
+hand" — an accusation aimed at someone who had never used the tool — then a picker that did not
+contain the sandbox they were looking at, then a six-step form asking them to retype a hostname
+the status bar was displaying. The picker now opens with **Save `abcd-001` to your list**, which
+takes two questions because the address and username come from `dw.json`. The question mark is
+reserved for a host that is genuinely missing from a list that exists.
+
+**An address you typed by hand can be kept.** Switching to an unsaved instance now offers to
+save it, instead of leaving you to reopen the picker and type it again.
+
+**The palette reaches everything.** *Open Storefront* and *Open Logs* were behind the `⋯` icon
+only, which renders on a hovered row — so they were mouse-only and effectively invisible. Both
+are commands now.
+
+**The status bar announces itself to a screen reader.** Its two most important facts —
+protected, and not-in-your-list — were carried entirely by icons, which read as nothing.
+
+**Orange means one thing again.** A `dw.js` project used to colour the indicator permanently,
+which is the loudest signal the product has, for a condition that is neither a risk nor about
+the target. It now says what it is without shouting, so the colour belongs to protected
+instances alone.
+
+**Clear Stored Password stopped claiming success when it did nothing** — on a fresh install it
+reported removing a password that was never there — and says so when `dw.json` has no address,
+where it used to do nothing at all, silently.
+
+**A broken sandbox list is reported once, briefly, with a way in.** It used to paste every
+problem into one warning on every picker open, absolute paths and all, in a product whose
+diagnostics report exists to strip exactly that. The report has the detail, and redacts.
+
+**A duplicate storefront is refused while you can still fix it**, rather than after three
+answered prompts.
+
+**Smaller things:** the add-sandbox counter no longer promises six steps and asks seven; the
+username step is skipped when `dw.json` already has one; empty lists offer to add a sandbox
+rather than stating a fact; the picker stops printing each sandbox's hostname twice; a
+malformed `dw.json` offers to open itself; `$(trash)` means "delete an entry" and
+`$(circle-slash)` means "forget a password", consistently; and the wording for the keychain,
+the protected flag and removal is now one sentence each rather than three.
+
 ## 0.7.0
 
 **Storefronts are declared once for the whole list, not once per sandbox.** A project's sites

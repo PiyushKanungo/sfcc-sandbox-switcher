@@ -98,7 +98,7 @@ describe('forgetting every stored password', () => {
     await storeAll(secrets);
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     expect(secrets.secrets.size).toBe(0);
@@ -126,7 +126,7 @@ describe('forgetting every stored password', () => {
     const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
@@ -140,7 +140,7 @@ describe('forgetting every stored password', () => {
     await secrets.store(account(USER, 'abcd-001'), 'expired');
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     expect(shown.warnings.join(' ')).toContain('1 sandbox');
@@ -164,7 +164,7 @@ describe('forgetting every stored password', () => {
     await storeAll(secrets);
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     const warning = shown.warnings.join(' ');
@@ -181,7 +181,7 @@ describe('the next switch after forgetting', () => {
     await storeAll(secrets);
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     // Now switch to QA, which had a stored password a moment ago.
@@ -204,7 +204,7 @@ describe('no password is ever echoed', () => {
     await secrets.store(account(USER, 'abcd-001'), CANARY);
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     const everythingShown = [
@@ -229,7 +229,7 @@ describe('the instance you are pointed at right now', () => {
     await storeAll(secrets);
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     responses.informationMessage.push('Later');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
@@ -247,7 +247,7 @@ describe('the instance you are pointed at right now', () => {
     await storeAll(secrets);
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     responses.informationMessage.push('Enter it now');
     responses.inputBox.push('the-new-password');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
@@ -269,7 +269,7 @@ describe('the instance you are pointed at right now', () => {
     const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     responses.informationMessage.push('Later');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
@@ -284,7 +284,7 @@ describe('the instance you are pointed at right now', () => {
     await secrets.store(account(USER, 'abcd-002'), 'expired');
 
     chooseForget();
-    responses.warningMessage.push('Forget them');
+    responses.warningMessage.push('Forget passwords');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     expect(shown.informationActions.flat()).not.toContain('Enter it now');

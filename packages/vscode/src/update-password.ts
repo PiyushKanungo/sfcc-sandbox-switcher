@@ -102,8 +102,10 @@ export async function updatePassword(
     title: `New password for ${username}`,
     prompt:
       affected.length === 1
-        ? `Applies to ${sandboxLabel(affected[0]!.sandbox)}. Stored in your keychain, not a file.`
-        : `Applies to ${affected.length} sandboxes. Stored in your keychain, not a file.`,
+        ? `Applies to ${sandboxLabel(affected[0]!.sandbox)}. Stored in your operating system ` +
+          'keychain, not in any file.'
+        : `Applies to ${affected.length} sandboxes. Stored in your operating system ` +
+          'keychain, not in any file.',
     password: true,
     // The one prompt worth pinning open: a password is usually copied from somewhere else.
     ignoreFocusOut: true,
@@ -246,9 +248,9 @@ async function forgetAllPasswords(
         'You will be asked for the password again the next time you switch to each one. ' +
         'dw.json keeps the password it already has, so uploads use that until you re-enter it.',
     },
-    'Forget them',
+    'Forget passwords',
   );
-  if (confirmed !== 'Forget them') {
+  if (confirmed !== 'Forget passwords') {
     return false;
   }
 
@@ -358,7 +360,7 @@ export async function handlePasswordChange(
         run: () => updatePassword(session, secrets),
       },
       {
-        label: '$(trash) Forget all stored passwords',
+        label: '$(circle-slash) Forget all stored passwords',
         detail: 'Ask for the password again the next time you switch to each sandbox',
         run: () => forgetAllPasswords(session, secrets),
       },

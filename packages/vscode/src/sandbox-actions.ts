@@ -81,14 +81,14 @@ async function openLogs(sandbox: Sandbox): Promise<boolean> {
  *
  * @returns true when a list file changed, so the caller refreshes.
  */
-async function openStorefront(
+export async function openStorefrontFor(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
 ): Promise<boolean> {
   const sites = storefrontsFor(sandbox, session.sites);
 
   if (sites.length === 0) {
-    const added = await promptForStorefront({ screen: 'row', sandbox });
+    const added = await promptForStorefront({ screen: 'row', sandbox, existing: sites });
     if (added === undefined) {
       return false;
     }
@@ -145,7 +145,7 @@ async function openStorefront(
     return false;
   }
 
-  const added = await promptForStorefront({ screen: 'row', sandbox });
+  const added = await promptForStorefront({ screen: 'row', sandbox, existing: sites });
   if (added === undefined) {
     return false;
   }
@@ -275,17 +275,17 @@ export async function showSandboxActions(
 ): Promise<ActionOutcome> {
   const items: ActionItem[] = [
     {
-      label: '$(globe) Open Business Manager',
+      label: '$(tools) Open Business Manager',
       detail: `Open ${sandbox.hostname} in your browser`,
       run: () => openBusinessManager(sandbox),
     },
     {
       label: '$(browser) Open storefront',
       detail: storefrontDetail(sandbox, session),
-      run: () => openStorefront(sandbox, session),
+      run: () => openStorefrontFor(sandbox, session),
     },
     {
-      label: '$(output) Open logs',
+      label: '$(folder-opened) Open logs',
       detail: 'The WebDAV log directory for this instance',
       run: () => openLogs(sandbox),
     },
@@ -302,8 +302,8 @@ export async function showSandboxActions(
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: sandboxLabel(sandbox),
-    placeHolder: sandbox.hostname,
+    title: `${sandboxLabel(sandbox)} — ${sandbox.hostname}`,
+    placeHolder: 'What would you like to do?',
   });
   if (picked === undefined) {
     return { changed: false };
@@ -341,7 +341,7 @@ export async function manageSharedStorefronts(
 
   const result = await manageStorefronts(
     { sites: session.sites, shared: session.sites },
-    { screen: 'shared', sandboxes: session.sandboxes },
+    { screen: 'shared', sandboxes: session.sandboxes, existing: session.sites },
   );
   if (result === undefined || result.kind === 'clear') {
     return false;
