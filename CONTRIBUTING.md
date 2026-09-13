@@ -20,6 +20,22 @@ source (see below).
 | `npm run lint` | ESLint, type-aware |
 | `npm run lint:fix` | Lint and fix what can be fixed |
 | `npm run build` | Compile `core`, bundle the extension |
+| `npm run package --workspace sfcc-sandbox-switcher` | Build the production bundle and write a `.vsix` |
+
+## Running it
+
+Press **F5**. That builds the extension and opens an Extension Development Host with it
+loaded; `.vscode/launch.json` is committed so this works on a fresh clone.
+
+Open a folder containing a `dw.json` inside that window. The extension looks at the workspace
+folder you open, not at this repository, so it will find nothing until you do — the indicator
+hides itself when there is no `dw.json`, which is the correct behaviour and looks identical to
+being broken.
+
+To try the packaged artifact rather than the source, build a `.vsix` with the `package` script
+above and install it with `code --install-extension <file>.vsix --force`. That is worth doing
+before any release: CI packages on every push, but installing is the only thing that proves the
+result actually loads in a real editor.
 
 Node 16.20 is the baseline — CI runs 16, 18 and 20, and the 16 job also runs on Windows and
 macOS. Nothing may depend on a Node 18+ API.

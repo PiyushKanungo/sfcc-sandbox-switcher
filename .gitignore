@@ -12,5 +12,9 @@ sandboxes.local.json
 # Editor / OS noise
 .DS_Store
 Thumbs.db
-.vscode/
+.vscode/*
 !.vscode/extensions.json
+# Pressing F5 to open an Extension Development Host is the development loop for a VS Code
+# extension, so the launch config belongs to everyone rather than to whoever set it up.
+!.vscode/launch.json
+!.vscode/tasks.json

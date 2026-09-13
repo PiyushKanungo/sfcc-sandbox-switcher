@@ -7,11 +7,18 @@ impossible to forget — and trivial to change.
 |---|---|
 | **Version** | 0.2 |
 | **Date** | 19 Aug 2026 |
-| **Status** | Extension shipped; CLI not started |
+| **Status** | Requirements as of the 0.2 release. Extension shipped; CLI not started |
 | **Distribution** | Public Marketplace (eventual target) |
 
-> This document supersedes `dw-json-manager-prd-draft.txt` (archived under `docs/archive/`).
-> Section 12 lists what changed and why.
+> This document supersedes the original draft, archived as
+> [`docs/archive/prd-0.1-draft.md`](archive/prd-0.1-draft.md). Section 12 lists what changed
+> and why.
+>
+> It is kept as the record of what was specified, not as a live changelog: the product has
+> shipped several releases since, and features added after 0.2 — opening Business Manager,
+> the logs and storefronts; per-row actions; forgetting and rotating passwords — are not in
+> the requirements table below. The
+> [changelog](../packages/vscode/CHANGELOG.md) is the accurate account of what exists.
 
 > **What exists today:** `@dw-json-manager/core` and the VS Code extension, published to the
 > Marketplace. The CLI described in §4 and §10 is **not built**; requirements R10, and
@@ -299,10 +306,10 @@ the UI is built on top of it.
 
 1. **Core file handling** — Locate, read, patch and write `dw.json` with full key and
    format preservation. Hostname normalisation. Unit tests covering R8 and A1–A4 — this
-   is where correctness is won or lost. *(this milestone)*
+   is where correctness is won or lost. *(shipped)*
 2. **Sandbox list and credential interface** — Schema, two-level resolution and merge.
    Credential abstraction with the fallback file store; OS/SecretStorage implementations
-   deferred to the front ends. *(this milestone)*
+   deferred to the front ends. *(shipped)*
 3. **CLI** — Full command surface over the core. Ships independently and is testable
    without any VS Code involvement.
 4. **Extension** — Status bar, quick pick, commands, `SecretStorage`, and a file watcher
@@ -316,15 +323,20 @@ the UI is built on top of it.
 
 ## 11. Open questions
 
-- **Product name.** *SFCC Sandbox Switcher* is descriptive and searchable, which matters
-  more than memorability for Marketplace discovery. Extension id and CLI bin name to be
-  finalised at the release milestone.
 - **Code version handling.** Should switching offer the instance's available code
   versions? That requires an authenticated API call, which conflicts with the
-  no-network-calls stance. Likely a later opt-in feature.
-- **Multi-root workspaces.** One status bar item per workspace folder, or a single item
-  following the active editor? Resolve during the extension milestone with a real
-  multi-root project.
+  no-network-calls stance. Likely a later opt-in feature. **Still open.**
+
+Settled since:
+
+- **Product name.** Published as *SFCC Sandbox Switcher*, extension id
+  `piyushkanungo.sfcc-sandbox-switcher`. The CLI bin name remains undecided because the CLI
+  remains unbuilt.
+- **Multi-root workspaces.** One status bar item, following the active editor's workspace
+  folder.
+- **Code version on switch.** Settled the other way from the draft's assumption: a switch
+  leaves `code-version` alone unless the sandbox entry declares one. Which version you deploy
+  into is your decision, not a property of the instance you are pointed at.
 
 ---
 

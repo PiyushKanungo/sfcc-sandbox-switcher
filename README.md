@@ -2,7 +2,6 @@
 
 [![Marketplace](https://img.shields.io/visual-studio-marketplace/v/piyushkanungo.sfcc-sandbox-switcher?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/piyushkanungo.sfcc-sandbox-switcher)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
-[![CI](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/actions/workflows/ci.yml/badge.svg)](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Make the SFCC sandbox you are pointed at **impossible to forget** — and trivial to change.
@@ -22,11 +21,21 @@ guardrail against that, which happens to also save the typing.
 ## What it does
 
 - Shows the active sandbox in the status bar at all times, so the target is never a guess.
-- Switches instances in two clicks, with no retyping.
-- Keeps Business Manager passwords in the OS keychain instead of a plaintext file.
-- Lets a team share one sandbox list through version control.
+- Switches instances in two clicks, with no retyping. The instance you are on sits at the top
+  of the picker, and pressing Enter on an unchanged picker moves you nowhere.
+- Keeps Business Manager passwords in the OS keychain instead of a plaintext file, and
+  rotates one account across every sandbox that uses it in two prompts.
+- Opens Business Manager, the WebDAV log directory, or a storefront for any sandbox in the
+  list — not just whichever one you happen to be pointed at.
+- Adds, edits and removes sandboxes from the picker itself, so managing the list never means
+  hand-editing the JSON this tool exists to stop you hand-editing.
+- Lets a team share one sandbox list through version control, with personal instances merged
+  on top from your home directory so they never enter the shared file.
 - Requires confirmation before switching to instances flagged as protected.
 - Warns when `dw.json` is committable, and offers to add it to `.gitignore`.
+
+The [extension page](packages/vscode/README.md) covers all of it in detail: every command,
+every setting, and how storefronts are configured.
 
 It does **not** upload cartridges, debug, or tail logs — [Prophet
 Debugger](https://marketplace.visualstudio.com/items?itemName=SqrTT.prophet) owns those and
@@ -56,7 +65,8 @@ does them well. This works alongside it.
 | `packages/core` | `dw.json` handling, sandbox list resolution, credential abstraction |
 | `schemas/` | JSON Schema for `sandboxes.json` |
 | `docs/PRD.md` | Product requirements |
-| `CONTRIBUTING.md` | How to build, and the rules that matter more than the tests |
+| `CONTRIBUTING.md` | How to build and run it, and the rules that matter more than the tests |
+| `packages/vscode/README.md` | The Marketplace listing: commands, settings, storefronts |
 | `SECURITY.md` | How credentials are handled, and how to report a problem |
 
 A companion CLI is described in the PRD but is **not built yet**; only the two packages above
@@ -65,7 +75,12 @@ exist today.
 This repository is private, so the published extension deliberately links to none of it — a
 Marketplace listing pointing at a 404 is worse than one pointing nowhere. Bug reports come
 through the listing's Q & A tab, and the demo on that page is served from a separate public
-assets repository.
+assets repository. For the same reason there is no CI badge above: it resolves to "repo or
+workflow not found" for anyone who cannot see the repository, which is currently everyone.
+
+CI itself runs on every push and pull request — typecheck, lint, tests and `npm audit`, with
+the suite on Node 16, 18 and 20 and the Node 16 job also on Windows and macOS. It packages the
+`.vsix` too, since the shipped artifact depends on build steps no test covers.
 
 ## Development
 

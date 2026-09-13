@@ -13,7 +13,8 @@ This is enforced structurally rather than promised:
 - `@dw-json-manager/core` imports only `fs`, `path` and `os` from Node, plus a single runtime
   dependency (`jsonc-parser`, from Microsoft, which has no dependencies of its own).
 - There is no HTTP client, socket, or DNS call anywhere in the source.
-- CI runs `npm audit` and the dependency tree is small enough to read in full.
+- CI runs `npm audit` on every push, and the shipped dependency tree is small enough to
+  read in full.
 
 The one network action the tool ever takes is opening Business Manager **in your browser**,
 at your explicit request, using a URL built from the hostname you configured.
@@ -26,8 +27,9 @@ at your explicit request, using a URL built from the hostname you configured.
 | Business Manager password | `dw.json` | Plaintext — **required by the platform**, see below |
 | Hostnames, usernames, code versions | `sandboxes.json` | None; these are not secrets |
 
-Keychain backends: VS Code `SecretStorage` in the extension; `security` on macOS, DPAPI on
-Windows, `secret-tool` (libsecret) on Linux for the CLI.
+Keychain backend: VS Code `SecretStorage` in the extension. (A companion CLI is described in
+the PRD and is **not built yet**; when it exists it will use `security` on macOS, DPAPI on
+Windows and `secret-tool` on Linux, none of which the extension needs.)
 
 ### The unavoidable plaintext: `dw.json`
 
@@ -47,8 +49,9 @@ you can do, and it is outside the tool's control. Add it to `.gitignore`:
 dw.json
 ```
 
-> A planned guardrail for the extension milestone: warn when the active `dw.json` is tracked
-> by git, since that is the realistic way a password becomes public.
+The extension does this for you: when the active `dw.json` sits in a git repository with no
+`.gitignore` rule covering it, it says so and offers to add one. Turn it off with
+`sfccSandboxSwitcher.warnWhenDwJsonIsCommittable` if your team handles it another way.
 
 ### The plaintext fallback store
 
@@ -101,8 +104,14 @@ preserved byte-for-byte. See PRD §7 and the A1/A2/R8 tests.
 
 The commit history is part of the published artifact, so a real hostname committed once is
 public forever. `packages/core/test/publish-hygiene.test.ts` fails the build if the working
-tree contains a non-placeholder sandbox hostname, a committed `dw.json`, or a populated
-sandbox list. Test fixtures use `abcd-001` style realms and `example.com` exclusively.
+tree contains a non-placeholder sandbox hostname — in either the on-demand
+(`abcd-001.dx.commercecloud.salesforce.com`) or the classic
+(`development-na01-acme.demandware.net`) form — a committed `dw.json`, or a populated sandbox
+list. Test fixtures use `abcd-001` style realms, `acme` as the classic customer segment, and
+`example.com` exclusively.
+
+That scan once covered only the on-demand form, and a real customer name reached a source
+comment through the gap it left. It now watches both.
 
 ## Restricted and managed machines
 
@@ -112,8 +121,9 @@ process, no elevation. Credentials go to VS Code's `SecretStorage`, which runs i
 therefore keeps working under EDR, AppLocker and PowerShell Constrained Language Mode, where
 tools that shell out to a keychain helper do not.
 
-The CLI necessarily shells out for keychain access, so on a machine where that is blocked it
-will tell you which backend failed and offer the opt-in fallback rather than failing opaquely.
+The CLI, when it is built, will necessarily shell out for keychain access; it is planned to
+report which backend failed and offer the opt-in fallback rather than failing opaquely. The
+extension has no such dependency.
 
 If your `%USERPROFILE%` is redirected to a network share, set `DW_JSON_MANAGER_HOME` to a
 local directory. Missing or unreadable configuration is always treated as an empty list, so
@@ -122,7 +132,10 @@ an offline share degrades function rather than breaking startup.
 ## Reporting a vulnerability
 
 Please report security issues privately through GitHub's **Report a vulnerability** flow on
-this repository rather than opening a public issue. Include the version and platform, and a
+this repository rather than opening a public issue. While the repository is private, use the
+**Q & A** tab on the [Marketplace
+listing](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
+instead — say only that it is a security report and I will take it from there. Include the version and platform, and a
 reproduction if you have one.
 
 **Never include a real hostname, username or password in a report** — a placeholder is always

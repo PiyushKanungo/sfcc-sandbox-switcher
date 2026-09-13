@@ -1,0 +1,18 @@
+{
+  // Press F5 to open an Extension Development Host with this extension loaded.
+  //
+  // Open a folder containing a dw.json inside that window — the fixture under
+  // packages/vscode/test does not count, since the extension looks at the workspace folder
+  // you open, not at this repo.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/packages/vscode"],
+      "outFiles": ["${workspaceFolder}/packages/vscode/dist/**/*.js"],
+      "preLaunchTask": "npm: build"
+    }
+  ]
+}
