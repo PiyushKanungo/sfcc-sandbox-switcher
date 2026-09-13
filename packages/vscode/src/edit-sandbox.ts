@@ -11,13 +11,12 @@ import {
   type SandboxChanges,
   normalizeHostname,
   sandboxLabel,
-  storefrontLabel,
   updateSandbox,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { PROTECTED_DETAIL, offerToAdd } from './add-sandbox';
 import { listFileFor } from './list-files';
-import { manageStorefronts } from './storefronts';
+import { promptForAlias, withAlias } from './storefronts';
 import type { Session } from './session';
 
 interface FieldItem extends vscode.QuickPickItem {
@@ -59,14 +58,14 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       clearable: true,
     },
     {
-      field: 'sites',
-      label: 'Storefronts',
+      field: 'aliases',
+      label: 'Storefront aliases',
       description:
-        sandbox.sites === undefined ? 'shared only' : `${sandbox.sites.length} of its own`,
+        sandbox.aliases === undefined ? '(none)' : `${Object.keys(sandbox.aliases).length} set`,
       detail:
-        sandbox.sites === undefined
-          ? 'Shows the shared list — add an alias here for this instance alone'
-          : sandbox.sites.map((storefront) => storefrontLabel(storefront)).join(' · '),
+        sandbox.aliases === undefined
+          ? 'This sandbox answers on the standard address for every site'
+          : Object.keys(sandbox.aliases).join(' · '),
       clearable: false,
     },
     {
@@ -87,31 +86,15 @@ async function askForValue(
 ): Promise<SandboxChanges | undefined> {
   const name = sandboxLabel(sandbox);
 
-  if (item.field === 'sites') {
-    // Storefronts are a list, so they are managed rather than retyped: a text box holding
-    // comma-separated values would make removing one an editing exercise.
-    //
-    // Editing *this entry* is the deliberate way to give one instance its own storefronts, so
-    // everything done here is written to the entry — a site id included, which is how you say
-    // "this site exists only on this box". The shared list is edited from the picker instead.
-    const result = await manageStorefronts(
-      { sites: sandbox.sites ?? [], shared: session.sites, sandbox },
-      { screen: 'sandbox', sandbox, existing: sandbox.sites ?? [] },
-    );
-    if (result === undefined) {
+  if (item.field === 'aliases') {
+    // Entered against a site the project already has, so this is "where does this box answer
+    // for RefArch?" rather than the vaguer "what is this sandbox's URL?". Blank removes one.
+    const answer = await promptForAlias(sandbox, session.sites);
+    if (answer === undefined) {
       return undefined;
     }
-    if (result.kind === 'clear') {
-      return { sites: null };
-    }
-    const sites =
-      result.kind === 'add'
-        ? [...(sandbox.sites ?? []), result.added.storefront]
-        : result.sites;
-
-    // An empty list means this entry has nothing of its own, which is the same as not
-    // declaring any — so the key goes rather than being left as `"sites": []`.
-    return { sites: sites.length === 0 ? null : sites };
+    const aliases = withAlias(sandbox.aliases, answer.site, answer.address);
+    return { aliases: Object.keys(aliases).length === 0 ? null : aliases };
   }
 
   if (item.field === 'protected') {

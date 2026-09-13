@@ -3,9 +3,8 @@ import {
   loadSandboxes,
   projectSandboxListPath,
   resolveActive,
-  isOwnStorefront,
   sandboxLabel,
-  storefrontsFor,
+  storefrontAddress,
   userSandboxListPath,
 } from '../src/sandboxes';
 import { cleanupTempDirs, makeTempDir, writeFile } from './helpers';
@@ -331,60 +330,75 @@ describe('storefronts shared by the whole list', () => {
       { site: 'RefArch' },
       { site: 'RefArchGlobal', label: 'EU storefront' },
     ]);
+    // Nothing about a site is per-sandbox, so there is nothing to resolve per entry.
     for (const entry of list.sandboxes) {
-      expect(storefrontsFor(entry, list.sites)).toEqual(list.sites);
+      expect(entry.aliases).toBeUndefined();
     }
   });
 
-  it('are added to by a sandbox with its own, not replaced', () => {
-    // An alias is the case that forces this: dev's own domain has to appear *alongside* the
-    // project's site ids, because both are real on dev. Replacing would mean adding an alias
-    // silently hid every shared site on that instance.
+  it('work on every sandbox unchanged, because a site is a project fact', () => {
     const { homeDir, projectDir } = setup({
       project: {
         sites: ['RefArch'],
+        sandboxes: [sandbox('dev', 'abcd-001'), sandbox('qa', 'abcd-002')],
+      },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(list.sites).toEqual([{ site: 'RefArch' }]);
+    expect(storefrontAddress(list.sandboxes[0]!, { site: 'RefArch' })).toContain('abcd-001');
+    expect(storefrontAddress(list.sandboxes[1]!, { site: 'RefArch' })).toContain('abcd-002');
+  });
+
+  it('resolve to a sandbox’s alias when it has one for that site', () => {
+    // The one thing that cannot be shared: a domain answers on exactly one box.
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: ['RefArch', 'RefArchGlobal'],
         sandboxes: [
-          sandbox('dev', 'abcd-001'),
-          sandbox('qa', 'abcd-002', { sites: ['https://qa-shop.example.com'] }),
+          sandbox('dev', 'abcd-001', { aliases: { RefArch: 'https://dev-shop.example.com' } }),
+          sandbox('qa', 'abcd-002'),
         ],
       },
     });
 
     const list = loadSandboxes({ homeDir, projectDir });
     const [dev, qa] = list.sandboxes;
-    expect(storefrontsFor(dev!, list.sites)).toEqual([{ site: 'RefArch' }]);
-    expect(storefrontsFor(qa!, list.sites)).toEqual([
-      { site: 'https://qa-shop.example.com' },
-      { site: 'RefArch' },
-    ]);
+    expect(dev?.aliases).toEqual({ RefArch: 'https://dev-shop.example.com' });
+
+    // The aliased site opens at the alias; the other one still resolves normally.
+    expect(storefrontAddress(dev!, { site: 'RefArch' })).toBe('https://dev-shop.example.com');
+    expect(storefrontAddress(dev!, { site: 'RefArchGlobal' })).toContain(
+      'Sites-RefArchGlobal-Site',
+    );
+    // And a sandbox with no aliases is untouched by dev's.
+    expect(storefrontAddress(qa!, { site: 'RefArch' })).toContain('abcd-002');
   });
 
-  it('let a sandbox refine a shared site rather than listing it twice', () => {
-    const { homeDir, projectDir } = setup({
-      project: {
-        sites: [{ site: 'RefArch', label: 'Storefront' }],
-        sandboxes: [sandbox('dev', 'abcd-001', { sites: [{ site: 'RefArch', label: 'Dev store' }] })],
-      },
-    });
-
-    const list = loadSandboxes({ homeDir, projectDir });
-    expect(storefrontsFor(list.sandboxes[0]!, list.sites)).toEqual([
-      { site: 'RefArch', label: 'Dev store' },
-    ]);
-  });
-
-  it('knows which of a sandbox’s storefronts are its own', () => {
+  it('drop an alias that is not an address, without quoting it', () => {
     const { homeDir, projectDir } = setup({
       project: {
         sites: ['RefArch'],
-        sandboxes: [sandbox('qa', 'abcd-002', { sites: ['https://qa-shop.example.com'] })],
+        sandboxes: [sandbox('dev', 'abcd-001', { aliases: { RefArch: 'shop.example.com' } })],
       },
     });
 
     const list = loadSandboxes({ homeDir, projectDir });
-    const qa = list.sandboxes[0]!;
-    expect(isOwnStorefront(qa, { site: 'https://qa-shop.example.com' })).toBe(true);
-    expect(isOwnStorefront(qa, { site: 'RefArch' })).toBe(false);
+    expect(list.sandboxes[0]?.aliases).toBeUndefined();
+    expect(list.problems).toHaveLength(1);
+    // The site id is structure and may be named; the address may not (R13).
+    expect(list.problems[0]?.message).toContain('"RefArch"');
+    expect(list.problems[0]?.message).not.toContain('shop.example.com');
+  });
+
+  it('report a non-object aliases field and ignore it', () => {
+    const { homeDir, projectDir } = setup({
+      project: { sandboxes: [sandbox('dev', 'abcd-001', { aliases: 'nope' })] },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(list.sandboxes[0]?.aliases).toBeUndefined();
+    expect(list.problems[0]?.message).toMatch(/"aliases" must be an object/);
   });
 
   it('take the project list over a personal one, like entries do', () => {
@@ -417,68 +431,4 @@ describe('storefronts shared by the whole list', () => {
   });
 });
 
-describe('storefronts on a sandbox', () => {
-  it('keeps a list of site ids and aliases as given', () => {
-    // Not resolved to URLs here: a site id means nothing without the hostname, and the entry
-    // is allowed to change hostname later.
-    const { homeDir, projectDir } = setup({
-      project: {
-        sandboxes: [
-          sandbox('dev', 'abcd-001', { sites: ['RefArch', 'https://shop.example.com'] }),
-        ],
-      },
-    });
-
-    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toEqual([
-      { site: 'RefArch' },
-      { site: 'https://shop.example.com' },
-    ]);
-  });
-
-  it('accepts a named storefront and keeps the name', () => {
-    // `RefArchGlobal` says little; "EU storefront" says what you are opening.
-    const { homeDir, projectDir } = setup({
-      project: {
-        sandboxes: [
-          sandbox('dev', 'abcd-001', {
-            sites: [{ site: 'RefArchGlobal', label: 'EU storefront' }, 'RefArch'],
-          }),
-        ],
-      },
-    });
-
-    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toEqual([
-      { site: 'RefArchGlobal', label: 'EU storefront' },
-      { site: 'RefArch' },
-    ]);
-  });
-
-  it('is absent when not configured', () => {
-    const { homeDir, projectDir } = setup({
-      project: { sandboxes: [sandbox('dev', 'abcd-001')] },
-    });
-    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toBeUndefined();
-  });
-
-  it('drops a bad entry but keeps the sandbox', () => {
-    // A typo in one storefront should not cost the ability to switch to the instance.
-    const { homeDir, projectDir } = setup({
-      project: { sandboxes: [sandbox('dev', 'abcd-001', { sites: ['RefArch', 42, ''] })] },
-    });
-
-    const list = loadSandboxes({ homeDir, projectDir });
-    expect(list.sandboxes).toHaveLength(1);
-    expect(list.sandboxes[0]?.sites).toEqual([{ site: 'RefArch' }]);
-    expect(list.problems).toHaveLength(2);
-  });
-
-  it('reports a non-array and ignores it', () => {
-    const { homeDir, projectDir } = setup({
-      project: { sandboxes: [sandbox('dev', 'abcd-001', { sites: 'RefArch' })] },
-    });
-
-    const list = loadSandboxes({ homeDir, projectDir });
-    expect(list.sandboxes[0]?.sites).toBeUndefined();
-    expect(list.problems[0]?.message).toMatch(/"sites" must be an array/);
-  });
-});
+;

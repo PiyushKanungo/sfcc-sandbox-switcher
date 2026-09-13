@@ -21,6 +21,7 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { chooseListFile } from './list-files';
+import { promptForAlias } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
 
 /** On-demand hosts carry a sensible default short name in their first label. */
@@ -89,7 +90,9 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
 
   // Spelled out rather than "1/6", which reads as though it were counting sandboxes rather
   // than questions. The destination is one of them.
-  const total = knownUsername === undefined ? 7 : 6;
+  // Asked only when the project has sites, because an alias is entered against one.
+  const canAlias = session.sites.length > 0;
+  const total = (knownUsername === undefined ? 7 : 6) + (canAlias ? 1 : 0);
   let step = 0;
   const stepTitle = (name: string): string => {
     step += 1;
@@ -185,6 +188,24 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     return;
   }
 
+  let aliases: Record<string, string> | undefined;
+  if (canAlias) {
+    // Most sandboxes answer on the standard address and need nothing here, so it is one
+    // Escape away — but the moment you are describing an instance is the moment you know
+    // whether it has its own domain.
+    const answer = await promptForAlias(
+      { id, hostname, protected: false, source: 'project' },
+      session.sites,
+      stepTitle('storefront alias (optional)'),
+    );
+    if (answer === undefined) {
+      return;
+    }
+    if (answer.address !== '') {
+      aliases = { [answer.site]: answer.address };
+    }
+  }
+
   const destination = await chooseListFile(session, stepTitle('where should it be saved?'));
   if (destination === undefined) {
     return;
@@ -192,6 +213,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
 
   try {
     addSandbox(destination, {
+      ...(aliases === undefined ? {} : { aliases }),
       id,
       hostname,
       ...(label === '' ? {} : { label }),

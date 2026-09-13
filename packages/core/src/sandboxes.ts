@@ -13,14 +13,18 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parseDwJson } from './dwjson';
-import { normalizeHostname } from './hostname';
+import { normalizeHostname, storefrontUrl } from './hostname';
 
 /**
- * A storefront on an instance.
+ * A storefront: one site the project defines.
  *
- * `site` is a Business Manager site id, or a full URL for a site reached through its own
- * domain. `label` is what the developer calls it — "US storefront" says more at a glance than
- * `RefArchGlobal`, and a URL is unreadable without one.
+ * `site` is its Business Manager site id. `label` is what the developer calls it —
+ * "US storefront" says more at a glance than `RefArchGlobal`.
+ *
+ * Deliberately *not* where an address goes. A site is a project fact and the same everywhere
+ * it is deployed; the address it answers on is an instance fact, and lives on the sandbox as
+ * an alias. Earlier versions let a storefront be a bare URL, which is still read for the
+ * lists already written that way, but the question a user is asked is only ever about a site.
  *
  * A list file may write either form: a bare string when the site id speaks for itself, or an
  * object when it has a name. Both parse to this.
@@ -42,19 +46,15 @@ export interface Sandbox {
   /** Business Manager username; keys the keychain entry together with the hostname. */
   username?: string;
   /**
-   * Storefronts belonging to **this instance**, shown in addition to the list's shared ones.
+   * Where this instance answers for a site, when it is not the standard address.
    *
-   * This is where an alias goes. A site id is a project fact — `RefArch` is `RefArch`
-   * wherever the project is deployed — but a domain is an instance fact: `shop.example.com`
-   * is one box, and dev's alias is a different host entirely. Sharing a URL across every
-   * sandbox would mean the row for `qa` opening production.
-   *
-   * Added to rather than replacing the shared list, because that is what the alias case
-   * needs: dev shows the project's site ids *and* dev's own domain. An entry that should not
-   * show a shared site is handled by removing it from the shared list, which is rare enough
-   * to be worth the simpler rule here.
+   * Keyed by site id, so an alias is always entered against a site the project already has.
+   * The site list is global and works on every sandbox unchanged; this is the one thing that
+   * cannot be — `https://dev-shop.example.com` is one box, and the same site on staging is a
+   * different address. Absent for most sandboxes, which answer on the standard
+   * `Sites-<id>-Site` path built from their hostname.
    */
-  sites?: Storefront[];
+  aliases?: Record<string, string>;
   /** Require confirmation before switching here (R12). */
   protected: boolean;
   /** Which list this entry came from. Used to explain overrides in the UI. */
@@ -93,26 +93,14 @@ export interface SandboxList {
 }
 
 /**
- * The storefronts that apply to one sandbox: the shared ones, plus its own.
+ * The address to open a storefront at on one instance.
  *
- * Additive rather than either/or. The shared list holds site ids, which mean the same thing
- * on every instance; a sandbox's own list holds the things that do not travel — chiefly an
- * alias, which points at exactly one host. A developer on dev wants both: the project's
- * sites, and dev's domain.
- *
- * A site named in both is listed once, with the sandbox's own entry winning so a local name
- * or a local alias can refine a shared one.
+ * The instance's alias for that site when it has one, and the standard path built from its
+ * hostname otherwise. That is the whole of the feature: sites are declared once for the
+ * project and work everywhere, and a sandbox that answers somewhere else says so per site.
  */
-export function storefrontsFor(sandbox: Sandbox, shared: Storefront[]): Storefront[] {
-  const own = sandbox.sites ?? [];
-  const ownSites = new Set(own.map((storefront) => storefront.site));
-
-  return [...own, ...shared.filter((storefront) => !ownSites.has(storefront.site))];
-}
-
-/** True when this storefront belongs to the sandbox itself rather than the shared list. */
-export function isOwnStorefront(sandbox: Sandbox, storefront: Storefront): boolean {
-  return (sandbox.sites ?? []).some((own) => own.site === storefront.site);
+export function storefrontAddress(sandbox: Sandbox, storefront: Storefront): string {
+  return sandbox.aliases?.[storefront.site] ?? storefrontUrl(sandbox.hostname, storefront.site);
 }
 
 /** What to show for a storefront in a list: its name if it has one, otherwise what it is. */
@@ -280,9 +268,9 @@ function parseSandboxList(
       sandbox.username = username;
     }
 
-    const sites = parseSites(entry['sites'], `Sandbox ${JSON.stringify(id)}`, reject);
-    if (sites !== undefined) {
-      sandbox.sites = sites;
+    const aliases = parseAliases(entry['aliases'], `Sandbox ${JSON.stringify(id)}`, reject);
+    if (aliases !== undefined) {
+      sandbox.aliases = aliases;
     }
 
     sandboxes.push(sandbox);
@@ -336,6 +324,39 @@ function parseSites(
   });
 
   return sites.length === 0 ? undefined : sites;
+}
+
+/**
+ * Validate the optional `aliases` map: site id to address.
+ *
+ * A bad pair is dropped with a problem reported rather than costing the whole sandbox, for
+ * the same reason a bad storefront does: a typo in one address should not stop you switching
+ * to the instance.
+ */
+function parseAliases(
+  value: unknown,
+  where: string,
+  reject: (message: string) => void,
+): Record<string, string> | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    reject(`${where}: "aliases" must be an object of site id to address; ignoring it.`);
+    return undefined;
+  }
+
+  const aliases: Record<string, string> = {};
+  for (const [site, address] of Object.entries(value as Record<string, unknown>)) {
+    // The message names the site id, which is structure, never the address (R13).
+    if (typeof address !== 'string' || !/^https?:\/\//i.test(address.trim())) {
+      reject(`${where}: the alias for ${JSON.stringify(site)} must be a URL; ignoring it.`);
+      continue;
+    }
+    aliases[site] = address.trim();
+  }
+
+  return Object.keys(aliases).length === 0 ? undefined : aliases;
 }
 
 /** Accept either spelling of a storefront: `"RefArch"` or `{ "site": "RefArch", "label": … }`. */

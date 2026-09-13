@@ -28,6 +28,8 @@ export interface SandboxInput {
   hostname: string;
   codeVersion?: string;
   username?: string;
+  /** Per-site addresses this instance answers on, when it is not the standard one. */
+  aliases?: Record<string, string>;
   protected?: boolean;
 }
 
@@ -179,6 +181,9 @@ export function addSandbox(file: string, entry: SandboxInput): void {
   if (entry.username !== undefined) {
     value['username'] = entry.username;
   }
+  if (entry.aliases !== undefined && Object.keys(entry.aliases).length > 0) {
+    value['aliases'] = entry.aliases;
+  }
   if (entry.protected === true) {
     value['protected'] = true;
   }
@@ -207,8 +212,8 @@ export interface SandboxChanges {
   hostname?: string;
   codeVersion?: string | null;
   username?: string | null;
-  /** Storefronts, replacing the whole list. `null` clears it. */
-  sites?: Storefront[] | null;
+  /** Per-site addresses for this instance, replacing the whole map. `null` clears it. */
+  aliases?: Record<string, string> | null;
   protected?: boolean;
 }
 
@@ -218,7 +223,7 @@ const EDITABLE_FIELDS: ReadonlyArray<keyof SandboxChanges> = [
   'hostname',
   'codeVersion',
   'username',
-  'sites',
+  'aliases',
   'protected',
 ];
 
@@ -262,11 +267,13 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
 
     // Normalise before storing, so the file always holds canonical hostnames.
     // `null` means "clear this field", which jsonc-parser expresses as `undefined`.
-    let stored: string | boolean | Array<string | { site: string; label: string }> | undefined;
+    let stored: string | boolean | Record<string, string> | undefined;
     if (field === 'hostname') {
       stored = normalizeHostname(value as string);
-    } else if (field === 'sites') {
-      stored = value === null ? undefined : serializeStorefronts(value as Storefront[]);
+    } else if (field === 'aliases') {
+      const aliases = value as Record<string, string> | null;
+      // An empty map means the same as none, so the key goes rather than being left as `{}`.
+      stored = aliases === null || Object.keys(aliases).length === 0 ? undefined : aliases;
     } else {
       stored = (value as string | boolean | null) ?? undefined;
     }

@@ -41,15 +41,14 @@ export {
 
 export {
   CONFIG_DIR_ENV_VAR,
-  isOwnStorefront,
   loadSandboxListFile,
   loadSandboxes,
   projectSandboxListPath,
   resolveActive,
   sandboxLabel,
   serializeStorefronts,
+  storefrontAddress,
   storefrontLabel,
-  storefrontsFor,
   userConfigDir,
   userSandboxListPath,
   type LoadSandboxesOptions,

@@ -14,14 +14,12 @@ import {
   type Sandbox,
   businessManagerUrl,
   credentialAccount,
-  isOwnStorefront,
   logsUrl,
   sandboxLabel,
   projectSandboxListPath,
   setSharedStorefronts,
+  storefrontAddress,
   storefrontLabel,
-  storefrontUrl,
-  storefrontsFor,
   updateSandbox,
   type Storefront,
 } from '@dw-json-manager/core';
@@ -33,8 +31,9 @@ import { runAddSandbox } from './add-sandbox';
 import {
   describeStorefront,
   manageStorefronts,
+  promptForAlias,
   promptForStorefront,
-  type AddedStorefront,
+  withAlias,
 } from './storefronts';
 import type { Session } from './session';
 import { offerToReplaceActivePassword } from './update-password';
@@ -73,11 +72,9 @@ async function openLogs(sandbox: Sandbox): Promise<boolean> {
 /**
  * Open a storefront, asking which one when the project has several.
  *
- * Unlike Business Manager and the logs, this needs something the hostname cannot supply: an
- * instance hosts as many sites as the project defines, and their ids are only knowable
- * through an authenticated API call this tool does not make. So the first time, it asks —
- * once, for the whole list, because a project's sites do not change with the box it is
- * deployed to.
+ * The site list is the project's and is the same on every sandbox; only the address it
+ * resolves to is this instance's business, and `storefrontAddress` answers that — this
+ * sandbox's alias for the site when it has one, the standard path otherwise.
  *
  * @returns true when a list file changed, so the caller refreshes.
  */
@@ -85,17 +82,16 @@ export async function openStorefrontFor(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
 ): Promise<boolean> {
-  const sites = storefrontsFor(sandbox, session.sites);
+  const sites = session.sites;
 
   if (sites.length === 0) {
-    const added = await promptForStorefront({ screen: 'row', sandbox, existing: sites });
+    const added = await promptForStorefront(sites);
     if (added === undefined) {
       return false;
     }
-    // Saved without a confirmation. Choosing to add one *is* the answer to "keep this?", and
-    // the toast that used to ask sat in the corner where it was ignored anyway.
-    const saved = saveStorefrontTo(added, session);
-    await openSite(sandbox, added.storefront, session);
+    // Saved without a confirmation. Choosing to add one *is* the answer to "keep this?".
+    const saved = saveSites(session, [added]);
+    await openSite(sandbox, added, session);
     return saved;
   }
 
@@ -114,27 +110,20 @@ export async function openStorefrontFor(
       const described = describeStorefront(storefront);
       return {
         ...described,
-        // Which are this instance's own matters here: an alias goes somewhere the shared
-        // site ids do not, so the row says whose it is.
-        description: isOwnStorefront(sandbox, storefront)
-          ? `${described.description} · this sandbox`
-          : described.description,
+        // Which ones this box answers for somewhere else is the only per-sandbox fact here.
+        detail: sandbox.aliases?.[storefront.site] ?? undefined,
         storefront,
       };
     }),
-    // The same place the sandbox picker keeps its own "Add…": at the bottom of the list you
-    // are already looking at, rather than behind a menu you have to know about.
     {
       label: '$(add) Add a storefront…',
-      detail:
-        sandbox.sites === undefined
-          ? 'Available on every sandbox in your list'
-          : `Adds to ${sandboxLabel(sandbox)} only`,
+      detail: 'A site id from Business Manager — available on every sandbox',
     },
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
     title: `${sandboxLabel(sandbox)} — which storefront?`,
+    matchOnDescription: true,
   });
   if (picked === undefined) {
     return false;
@@ -145,47 +134,61 @@ export async function openStorefrontFor(
     return false;
   }
 
-  const added = await promptForStorefront({ screen: 'row', sandbox, existing: sites });
+  const added = await promptForStorefront(sites);
   if (added === undefined) {
     return false;
   }
-  if (sites.some((existing) => existing.site === added.storefront.site)) {
-    void vscode.window.showInformationMessage('That storefront is already on this list.');
-    return false;
-  }
 
-  const saved = saveStorefrontTo(added, session);
-  await openSite(sandbox, added.storefront, session);
+  const saved = saveSites(session, [...sites, added]);
+  await openSite(sandbox, added, session);
   return saved;
 }
 
 /**
- * Store a newly added storefront where the prompt said it would go.
+ * Set the alias this sandbox answers on for one site.
  *
- * One writer for all three screens. Each used to decide the destination for itself, so two of
- * them contradicted the text the user had just read: adding a site id from the pencil said
- * "saved for every sandbox" and wrote it to one entry, and adding a URL from the shared
- * screen said the same and put one instance's domain on every row.
- *
- * The shared list is written to the file it was *read* from, not to a file chosen from a
- * sandbox row — otherwise a personal entry's row wrote the team's storefronts into the
- * personal file, where the project list then shadowed them forever, and a project entry's row
- * copied personal storefronts into the committed file for everyone to pull.
- *
- * @returns true when a file changed.
+ * @returns true when the entry changed.
  */
-function saveStorefrontTo(
-  added: AddedStorefront,
+export async function setAliasFor(
+  sandbox: Sandbox,
   session: Session & { kind: 'ready' },
-): boolean {
+): Promise<boolean> {
+  const answer = await promptForAlias(sandbox, session.sites);
+  if (answer === undefined) {
+    return false;
+  }
+
+  const aliases = withAlias(sandbox.aliases, answer.site, answer.address);
   try {
-    if (added.target.kind === 'sandbox') {
-      const sandbox = added.target.sandbox;
-      return updateSandbox(listFileFor(sandbox, session), sandbox.id, {
-        sites: [...(sandbox.sites ?? []), added.storefront],
-      });
+    const changed = updateSandbox(listFileFor(sandbox, session), sandbox.id, {
+      aliases: Object.keys(aliases).length === 0 ? null : aliases,
+    });
+    if (changed) {
+      vscode.window.setStatusBarMessage(
+        answer.address === ''
+          ? `$(check) ${sandboxLabel(sandbox)} uses the standard address for ${answer.site}`
+          : `$(check) Alias saved for ${answer.site} on ${sandboxLabel(sandbox)}`,
+        4000,
+      );
     }
-    setSharedStorefronts(sharedListFile(session), [...session.sites, added.storefront]);
+    return changed;
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not save the alias: ${(error as Error).message}`);
+    return false;
+  }
+}
+
+/**
+ * Write the project's site list.
+ *
+ * Goes to the file the list was read from, never to a file chosen from a sandbox row: the
+ * sites are the list's, not any one entry's.
+ *
+ * @returns true when the file changed.
+ */
+function saveSites(session: Session & { kind: 'ready' }, sites: Storefront[]): boolean {
+  try {
+    setSharedStorefronts(sharedListFile(session), sites);
     return true;
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);
@@ -194,10 +197,10 @@ function saveStorefrontTo(
 }
 
 /**
- * The file the shared storefronts live in.
+ * The file the site list lives in.
  *
- * Where they were read from, when there are any. Otherwise the list the sandboxes themselves
- * are in, preferring the committed one — a shared thing belongs in the shared file.
+ * Where it was read from, when there is one. Otherwise the list the sandboxes themselves are
+ * in, preferring the committed one — a shared thing belongs in the shared file.
  */
 function sharedListFile(session: Session & { kind: 'ready' }): string {
   if (session.sitesFile !== undefined) {
@@ -210,14 +213,14 @@ function sharedListFile(session: Session & { kind: 'ready' }): string {
     : listFileFor(anchor, session);
 }
 
-/** Open one storefront. */
+/** Open one storefront at whatever address this sandbox answers on for it. */
 async function openSite(
   sandbox: Sandbox,
   storefront: Storefront,
   _session: Session & { kind: 'ready' },
 ): Promise<void> {
   try {
-    await vscode.env.openExternal(vscode.Uri.parse(storefrontUrl(sandbox.hostname, storefront.site)));
+    await vscode.env.openExternal(vscode.Uri.parse(storefrontAddress(sandbox, storefront)));
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not open the storefront: ${(error as Error).message}`);
   }
@@ -262,10 +265,14 @@ async function forgetPassword(
  */
 /** What the "Open storefront" row says it will do, before you commit to it. */
 function storefrontDetail(sandbox: Sandbox, session: Session & { kind: 'ready' }): string {
-  const sites = storefrontsFor(sandbox, session.sites);
-  return sites.length === 0
-    ? 'Ask which site, and remember it for every sandbox'
-    : sites.map((storefront) => storefrontLabel(storefront)).join(' · ');
+  if (session.sites.length === 0) {
+    return 'Ask which site, and remember it for every sandbox';
+  }
+  const aliased = session.sites.filter(
+    (storefront) => sandbox.aliases?.[storefront.site] !== undefined,
+  ).length;
+  const sites = session.sites.length === 1 ? '1 site' : `${session.sites.length} sites`;
+  return aliased === 0 ? sites : `${sites} · ${aliased} with an alias here`;
 }
 
 export async function showSandboxActions(
@@ -283,6 +290,14 @@ export async function showSandboxActions(
       label: '$(browser) Open storefront',
       detail: storefrontDetail(sandbox, session),
       run: () => openStorefrontFor(sandbox, session),
+    },
+    {
+      label: '$(link) Storefront alias…',
+      detail:
+        sandbox.aliases === undefined
+          ? `Set the address ${sandboxLabel(sandbox)} answers on for a site`
+          : `${Object.keys(sandbox.aliases).length} set on this sandbox`,
+      run: () => setAliasFor(sandbox, session),
     },
     {
       label: '$(folder-opened) Open logs',
@@ -339,35 +354,25 @@ export async function manageSharedStorefronts(
     return false;
   }
 
-  const result = await manageStorefronts(
-    { sites: session.sites, shared: session.sites },
-    { screen: 'shared', sandboxes: session.sandboxes, existing: session.sites },
-  );
-  if (result === undefined || result.kind === 'clear') {
+  const result = await manageStorefronts(session.sites);
+  if (result === undefined) {
     return false;
   }
 
   if (result.kind === 'add') {
-    const saved = saveStorefrontTo(result.added, session);
+    const saved = saveSites(session, [...session.sites, result.storefront]);
     if (saved) {
       vscode.window.setStatusBarMessage(
-        `$(check) Added ${storefrontLabel(result.added.storefront)}${
-          result.added.target.kind === 'shared'
-            ? ''
-            : ` to ${sandboxLabel(result.added.target.sandbox)}`
-        }`,
+        `$(check) Added ${storefrontLabel(result.storefront)} for every sandbox`,
         4000,
       );
     }
     return saved;
   }
 
-  try {
-    setSharedStorefronts(sharedListFile(session), result.sites);
-    vscode.window.setStatusBarMessage('$(check) Updated the shared storefronts', 4000);
-    return true;
-  } catch (error) {
-    void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);
-    return false;
+  const saved = saveSites(session, result.sites);
+  if (saved) {
+    vscode.window.setStatusBarMessage('$(check) Updated the storefronts', 4000);
   }
+  return saved;
 }

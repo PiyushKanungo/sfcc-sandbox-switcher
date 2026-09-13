@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.0
+
+**Storefronts are two facts now, kept apart, and much easier to explain.**
+
+A **site** belongs to the project. `RefArch` is `RefArch` wherever the project is deployed, so
+the site list is declared once for the whole sandbox list and works on every entry, resolved
+against that entry's own hostname. There is no per-sandbox site list any more and nothing to
+reason about: adding a site adds it everywhere.
+
+An **alias** belongs to one sandbox. An address does not travel —
+`https://dev-shop.example.com` is one box — so where an instance is reached through its own
+domain, that is an alias set on that sandbox, and always **against a site the project already
+has**. Set it from *Storefront alias…* on the row's `⋯` menu, as an optional step when adding a
+sandbox, or through the pencil later; blank the address to put that site back on the standard
+one. A sandbox with no aliases resolves every site the ordinary way.
+
+What this replaces is the question *"site id or full URL?"*, which made one question out of two
+and then had to decide — differently on three screens — whether the answer belonged to the
+project or to one box. The kind question is gone entirely: you are asked for a site id, and
+separately for an address if an instance needs one.
+
+**Reading an older list still works.** A storefront written as a bare URL opens exactly as it
+did. Per-sandbox `sites` arrays are no longer read — if you had one, add those ids to the
+top-level `sites` and give the sandbox an alias if it needed a different address.
+
 ## 0.8.0
 
 Three reviews of the interaction design, the interface copy and the first-run experience.

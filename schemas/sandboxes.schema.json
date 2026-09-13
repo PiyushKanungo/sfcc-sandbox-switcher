@@ -14,7 +14,7 @@
     },
     "sites": {
       "type": "array",
-      "description": "Storefronts shared by every sandbox in this list. A project's site ids are the same wherever it is deployed, so they are declared once here. A sandbox reached through its own domain adds that alias to its own \"sites\" instead.",
+      "description": "The sites this project defines. Declared once and available on every sandbox in the list: a site id means the same thing wherever the project is deployed.",
       "items": {
         "$ref": "#/definitions/storefront"
       }
@@ -60,12 +60,19 @@
           "type": "string",
           "description": "Business Manager username. The matching password is stored in the OS keychain under username@hostname."
         },
-        "sites": {
-          "type": "array",
-          "description": "Storefronts belonging to this instance, shown in addition to the list's shared ones. This is where an alias goes: a site id means the same thing on every instance, but a domain resolves to exactly one, so sharing a URL would make this sandbox's row open another instance.",
-          "items": {
-            "$ref": "#/definitions/storefront"
-          }
+        "aliases": {
+          "type": "object",
+          "description": "Where this instance answers for a site, when it is not the standard Sites-<id>-Site path. Keyed by site id, so an alias is always set against a site the project already has. Leave it out and every site resolves from this sandbox's hostname.",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^https?://",
+            "description": "Full address, including https://."
+          },
+          "examples": [
+            {
+              "RefArch": "https://dev-shop.example.com"
+            }
+          ]
         },
         "protected": {
           "type": "boolean",
@@ -75,15 +82,14 @@
       }
     },
     "storefront": {
-      "description": "A storefront: either a Business Manager site id such as \"RefArch\", or a full URL for a site reached through its own domain. Use the object form to give it a name \u2014 \"RefArchGlobal\" says little, and a URL says less.",
+      "description": "A site the project defines, by its Business Manager site id. Use the object form to give it a name \u2014 \"RefArchGlobal\" says little. Sites apply to every sandbox in the list; where one instance answers on a different address, that is an alias on the sandbox.",
       "oneOf": [
         {
           "type": "string",
           "minLength": 1,
           "examples": [
             "RefArch",
-            "RefArchGlobal",
-            "https://shop.example.com"
+            "RefArchGlobal"
           ]
         },
         {
@@ -96,7 +102,7 @@
             "site": {
               "type": "string",
               "minLength": 1,
-              "description": "Site id, or a full URL for a site on its own domain."
+              "description": "Business Manager site id."
             },
             "label": {
               "type": "string",
@@ -130,9 +136,9 @@
           "codeVersion": "version1",
           "username": "first.last@example.com",
           "protected": false,
-          "sites": [
-            "https://dev-shop.example.com"
-          ]
+          "aliases": {
+            "RefArch": "https://dev-shop.example.com"
+          }
         },
         {
           "id": "integration",

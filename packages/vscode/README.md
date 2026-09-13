@@ -97,8 +97,8 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 
 - **A row** switches to that sandbox.
 - **The pencil** on a row edits it.
-- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, forgetting
-  its stored password, removing it from your list.
+- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, its
+  storefront alias, forgetting its stored password, removing it from your list.
 - **Storefronts…** at the bottom of the picker manages the sites every sandbox can open. It
   sits there rather than on a row because it is not about one sandbox.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
@@ -127,20 +127,21 @@ place **Show Diagnostics** lives.
 ## Opening an instance in the browser
 
 The `⋯` on any sandbox row opens three things for **that** sandbox, not whichever one you
-happen to be pointed at.
+happen to be pointed at. All three are also in the command palette, where they act on the
+instance you are currently on.
 
 **Business Manager** and **the logs** need no setup — both live at a fixed path on every
 instance, so the hostname is enough. The logs open the WebDAV directory listing, which is the
 place to go when you want to see what files exist or download one whole; Prophet tails them
 inside the editor and does that better.
 
-**A storefront** needs one thing the hostname cannot supply. An instance hosts as many sites as
-the project defines, and their ids are only discoverable through an authenticated API call this
-extension does not make — so the first time you ask, it asks you.
+**A storefront** takes two facts, and they belong in different places.
 
-It asks **once**. A project's sites are a property of the project, not of the box it is
-deployed to: `RefArch` is `RefArch` on dev, QA and staging. So the answer is stored once for the
-whole list and every sandbox inherits it:
+### Sites belong to the project
+
+A site id means the same thing wherever the project is deployed: `RefArch` is `RefArch` on dev,
+QA and staging. So the site list is declared once for the whole sandbox list and works on every
+entry, unchanged:
 
 ```json
 {
@@ -152,61 +153,42 @@ whole list and every sandbox inherits it:
 }
 ```
 
-A storefront is either a **site id** or a **full URL**, and the extension asks which you are
-entering rather than leaving you to guess what one box wants. A site id becomes the generic
-storefront path on whichever instance you open it from; a URL is opened exactly as written,
-which is what a site on its own domain needs.
+Add one from **Storefronts…** at the bottom of the picker, or the first time you ask a row to
+open a storefront. You are asked for the site id and, optionally, a name — `RefArchGlobal` says
+little, "EU storefront" says what you are opening. Nothing asks you to confirm the save:
+choosing to add a storefront is already the decision to keep it.
 
-You can **name** one. `RefArchGlobal` says little and a URL says less, so the last step offers
-an optional label — that is what the picker shows, with the underlying site id beside it.
-Leave it blank and the site id is used as-is.
+There is no per-sandbox site list, and nothing to reason about: every sandbox shows the same
+sites, resolved against its own hostname.
 
-Nothing asks you to confirm the save. Choosing to add a storefront is already the decision to
-keep it.
+### An alias belongs to one sandbox
 
-**To add or remove them**, use **Storefronts…** at the bottom of the sandbox picker. It is
-there rather than on a sandbox's `⋯` menu because the list is not about one sandbox — the same
-reason the password key sits in the title bar. Opening a storefront stays on the row, since
-that part genuinely is per-sandbox: it opens on that instance.
-
-### Aliases, and anything else that belongs to one instance
-
-A site id and an alias are different kinds of fact. `RefArch` is `RefArch` wherever the project
-is deployed, so it is shared. A domain is not: `shop.example.com` is one box, and dev's alias is
-a different host entirely — a shared URL would mean the row for `qa` opening production.
-
-So the kind you pick decides where it is saved, and the prompt says so as you pick it:
-
-| You enter | Saved to | Because |
-|---|---|---|
-| **Site id** | the whole list | it means the same thing on every instance |
-| **Full URL** | that sandbox only | a domain resolves to exactly one |
-
-A sandbox's own storefronts are shown **in addition to** the shared ones, not instead of them,
-so adding dev's alias does not hide the project's sites on dev:
+An address does not travel. `https://dev-shop.example.com` is one box, and the same site on
+staging answers somewhere else — so where an instance is reached through a configured domain,
+that is an **alias**, set on that sandbox and always **against a site the project already
+has**:
 
 ```json
 {
-  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
+  "sites": ["RefArch", "RefArchGlobal"],
   "sandboxes": [
     {
       "id": "dev",
       "hostname": "abcd-001.dx.commercecloud.salesforce.com",
-      "sites": [{ "site": "https://dev-shop.example.com", "label": "Dev storefront" }]
+      "aliases": { "RefArch": "https://dev-shop.example.com" }
     },
     { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
   ]
 }
 ```
 
-`dev` offers three storefronts — its own domain, plus both shared site ids, with its own marked
-as *this sandbox*. `qa` offers the two shared ones, resolved against its own hostname. Naming a
-shared site in a sandbox's own list refines it rather than duplicating it, so one instance can
-give a site a different label or reach it through a different address.
+Opening **RefArch** on `dev` goes to `https://dev-shop.example.com`. Opening it on `qa` — which
+has no alias — builds the standard path on `qa`'s own hostname, as does **RefArchGlobal**
+everywhere. Leave a sandbox's aliases empty and every site resolves the ordinary way.
 
-The **pencil** on a row, under **Storefronts**, edits that sandbox's own list directly —
-including **Remove all of this sandbox's own storefronts**, which leaves the shared ones in
-place.
+Set one from **Storefront alias…** on the row's `⋯` menu, or as an optional step when adding a
+sandbox. To change or remove one later, use the **pencil** on the row and choose **Storefront
+aliases**; blanking the address puts that site back on the standard one.
 
 ## Settings
 
