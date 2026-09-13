@@ -21,7 +21,7 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { chooseListFile } from './list-files';
-import { promptForAlias } from './storefronts';
+import { promptForAliases } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
 
 /** On-demand hosts carry a sensible default short name in their first label. */
@@ -193,19 +193,19 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
 
   let aliases: Record<string, string> | undefined;
   if (canAlias) {
-    // Most instances answer on the standard address, so "No alias" is a row rather than a
-    // gesture: Escape here would abandon everything already answered, which is not what
-    // somebody means when they have nothing to add.
-    const answer = await promptForAlias(
+    // A list rather than one question: a project with several sites may need an address
+    // against several of them, and "Done" ends it — Escape here would abandon every answer
+    // already given, which is not what somebody means when they have nothing to add.
+    const answer = await promptForAliases(
       { id, hostname, protected: false, source: 'project' },
       session.sites,
-      stepTitle('alias (optional)'),
+      stepTitle('storefront aliases (optional)'),
     );
-    if (answer === undefined) {
+    if (answer === undefined || answer === 'needs-site') {
       return;
     }
-    if (answer.kind === 'set' && answer.address !== '') {
-      aliases = { [answer.site]: answer.address };
+    if (Object.keys(answer).length > 0) {
+      aliases = answer;
     }
   }
 

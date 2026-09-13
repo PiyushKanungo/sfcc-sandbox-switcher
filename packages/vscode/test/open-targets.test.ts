@@ -292,9 +292,10 @@ describe('an alias is where one sandbox answers for a site', () => {
     );
     activateExtension();
 
-    openMenu('dev', 'Storefront alias');
+    openMenu('dev', 'Storefront aliases');
     choose('RefArchGlobal');
     responses.inputBox.push('https://dev-eu.example.com');
+    choose('Done');
     await runPicker();
 
     expect(readList(dir).sandboxes[0]?.aliases).toEqual({
@@ -302,13 +303,60 @@ describe('an alias is where one sandbox answers for a site', () => {
     });
   });
 
+  it('sets several in one visit, which is the point of the list', async () => {
+    // Five sites and one question meant walking back in four more times.
+    const dir = makeWorkspace(
+      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      ['RefArch', 'RefArchGlobal'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Storefront aliases');
+    choose('RefArch');
+    responses.inputBox.push('dev-shop.example.com');
+    choose('RefArchGlobal');
+    responses.inputBox.push('dev-eu.example.com');
+    choose('Done');
+    await runPicker();
+
+    expect(readList(dir).sandboxes[0]?.aliases).toEqual({
+      RefArch: 'https://dev-shop.example.com',
+      RefArchGlobal: 'https://dev-eu.example.com',
+    });
+  });
+
+  it('shows what is already set against each site', async () => {
+    makeWorkspace(
+      [
+        {
+          id: 'dev',
+          hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+          aliases: { RefArch: 'https://dev-shop.example.com' },
+        },
+      ],
+      ['RefArch', 'RefArchGlobal'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Storefront aliases');
+    responses.quickPick.push((items: Array<{ label: string; description?: string }>) => {
+      const aliased = items.find((item) => item.label === 'RefArch');
+      const plain = items.find((item) => item.label === 'RefArchGlobal');
+      expect(aliased?.description).toBe('https://dev-shop.example.com');
+      expect(plain?.description).toBeUndefined();
+      return items.find((item) => item.label.includes('Done'));
+    });
+    await runPicker();
+  });
+
   it('is removed by blanking the address', async () => {
     const dir = makeWorkspace([aliased[0]], ['RefArch']);
     activateExtension();
 
-    openMenu('dev', 'Storefront alias');
+    openMenu('dev', 'Storefront aliases');
     choose('RefArch');
     responses.inputBox.push('');
+    choose('Done');
     await runPicker();
 
     expect(readList(dir).sandboxes[0]).not.toHaveProperty('aliases');
@@ -320,7 +368,7 @@ describe('an alias is where one sandbox answers for a site', () => {
     ]);
     activateExtension();
 
-    openMenu('dev', 'Storefront alias');
+    openMenu('dev', 'Storefront aliases');
     responses.informationMessage.push('Add a site…');
     choose('Add a site');
     responses.inputBox.push('RefArch');
@@ -331,17 +379,17 @@ describe('an alias is where one sandbox answers for a site', () => {
     expect(readList(dir).sites).toEqual(['RefArch']);
   });
 
-  it('declines without abandoning anything, because "no alias" is a row', async () => {
+  it('finishes without abandoning anything, because Done is a row', async () => {
     // Escape here would throw away every answer already given in the add-sandbox chain, so
-    // it cannot be the way to say "this one has no alias".
+    // it cannot be the way to say "I am finished with aliases".
     const dir = makeWorkspace(
       [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
       ['RefArch'],
     );
     activateExtension();
 
-    openMenu('dev', 'Storefront alias');
-    choose('No alias');
+    openMenu('dev', 'Storefront aliases');
+    choose('Done');
     await runPicker();
 
     expect(readList(dir).sandboxes[0]).not.toHaveProperty('aliases');
@@ -363,9 +411,10 @@ describe('an alias is where one sandbox answers for a site', () => {
     );
     activateExtension();
 
-    openMenu('dev', 'Storefront alias');
+    openMenu('dev', 'Storefront aliases');
     choose('Retired');
     responses.inputBox.push('');
+    choose('Done');
     await runPicker();
 
     expect(readList(dir).sandboxes[0]).not.toHaveProperty('aliases');

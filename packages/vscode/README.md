@@ -98,7 +98,7 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 - **A row** switches to that sandbox.
 - **The pencil** on a row edits it.
 - **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, its
-  storefront alias, forgetting its stored password, removing it from your list.
+  storefront aliases, forgetting its stored password, removing it from your list.
 - **Sites…** at the bottom of the picker manages the sites every sandbox can open. It
   sits there rather than on a row because it is not about one sandbox.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
@@ -186,9 +186,12 @@ Opening **RefArch** on `dev` goes to `https://dev-shop.example.com`. Opening it 
 has no alias — builds the standard path on `qa`'s own hostname, as does **RefArchGlobal**
 everywhere. Leave a sandbox's aliases empty and every site resolves the ordinary way.
 
-Set one from **Storefront alias…** on the row's `⋯` menu, or as an optional step when adding a
-sandbox. To change or remove one later, use the **pencil** on the row and choose **Storefront
-aliases**; blanking the address puts that site back on the standard one.
+Set them from **Storefront aliases…** on the row's `⋯` menu, from the **pencil** under
+**Storefront aliases**, or as an optional step when adding a sandbox. All three open the same
+list: every site with the address this sandbox answers on, or the standard one where it has
+none. Choosing a site edits it and returns to the list, so a project with five sites takes one
+visit rather than five. **Done** ends it, and blanking an address puts that site back on the
+standard one.
 
 Enter it in whichever form you have. Business Manager lists aliases as bare hosts under
 **Merchant Tools → SEO → Aliases**, so `dev-shop.example.com` is accepted and stored as

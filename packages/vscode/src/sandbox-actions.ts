@@ -33,9 +33,8 @@ import { runAddSandbox } from './add-sandbox';
 import {
   describeStorefront,
   manageStorefronts,
-  promptForAlias,
+  promptForAliases,
   promptForStorefront,
-  withAlias,
 } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
 import { offerToReplaceActivePassword } from './update-password';
@@ -155,25 +154,27 @@ export async function setAliasFor(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
 ): Promise<boolean> {
-  const answer = await promptForAlias(sandbox, session.sites);
-  if (answer === undefined || answer.kind === 'none') {
+  const aliases = await promptForAliases(sandbox, session.sites);
+  if (aliases === undefined) {
     return false;
   }
-  if (answer.kind === 'needs-site') {
+  if (aliases === 'needs-site') {
     // The dead end this replaces told you to go and do something else, with no way to do it.
     return manageSharedStorefronts(session);
   }
 
-  const aliases = withAlias(sandbox.aliases, answer.site, answer.address);
+  const count = Object.keys(aliases).length;
   try {
     const changed = updateSandbox(listFileFor(sandbox, session), sandbox.id, {
-      aliases: Object.keys(aliases).length === 0 ? null : aliases,
+      aliases: count === 0 ? null : aliases,
     });
     if (changed) {
       vscode.window.setStatusBarMessage(
-        answer.address === ''
-          ? `$(check) ${sandboxLabel(sandbox)} uses the standard address for ${answer.site}`
-          : `$(check) Alias saved for ${answer.site} on ${sandboxLabel(sandbox)}`,
+        count === 0
+          ? `$(check) ${sandboxLabel(sandbox)} uses the standard address for every site`
+          : `$(check) ${count === 1 ? '1 alias' : `${count} aliases`} saved on ${sandboxLabel(
+              sandbox,
+            )}`,
         4000,
       );
     }
@@ -294,7 +295,7 @@ export async function showSandboxActions(
       run: () => openStorefrontFor(sandbox, session),
     },
     {
-      label: '$(link) Storefront alias…',
+      label: '$(link) Storefront aliases…',
       detail:
         sandbox.aliases === undefined
           ? 'The URL this sandbox answers on for one of your sites'

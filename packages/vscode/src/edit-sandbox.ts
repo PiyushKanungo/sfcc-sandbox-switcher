@@ -16,7 +16,7 @@ import {
 import * as vscode from 'vscode';
 import { PROTECTED_DETAIL, offerToAdd } from './add-sandbox';
 import { listFileFor } from './list-files';
-import { promptForAlias, withAlias } from './storefronts';
+import { promptForAliases } from './storefronts';
 import type { Session } from './session';
 
 interface FieldItem extends vscode.QuickPickItem {
@@ -89,11 +89,10 @@ async function askForValue(
   if (item.field === 'aliases') {
     // Entered against a site the project already has, so this is "where does this box answer
     // for RefArch?" rather than the vaguer "what is this sandbox's URL?". Blank removes one.
-    const answer = await promptForAlias(sandbox, session.sites);
-    if (answer?.kind !== 'set') {
+    const aliases = await promptForAliases(sandbox, session.sites);
+    if (aliases === undefined || aliases === 'needs-site') {
       return undefined;
     }
-    const aliases = withAlias(sandbox.aliases, answer.site, answer.address);
     return { aliases: Object.keys(aliases).length === 0 ? null : aliases };
   }
 

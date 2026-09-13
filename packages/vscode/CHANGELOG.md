@@ -46,6 +46,12 @@ pulls, and it strands any alias set against that site — so it now confirms, na
 sandboxes affected, and the list screen stays open so removing three sites is three keystrokes
 rather than three trips through the status bar.
 
+**Aliases are a list you work through, not one question.** A project with five sites and a
+sandbox reached through its own domain needs an address against several of them, and a picker
+that showed all five and then acted on one was a list pretending to be a question — you had to
+walk back in four more times. Every site is a row now, carrying the address this sandbox
+answers on, and choosing one edits it and returns to the list. **Done** ends it.
+
 **An alias is accepted in the form Business Manager gives you.** BM lists them as bare hosts
 under SEO → Aliases, so demanding `https://` meant a correction every time somebody pasted
 one. `dev-shop.example.com` is now accepted and stored with the scheme, and the field shows

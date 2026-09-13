@@ -180,39 +180,32 @@ interface AliasItem extends vscode.QuickPickItem {
 }
 
 /**
- * What the alias question decided.
+ * Set this sandbox's aliases, one site at a time, until the user is done.
  *
- * `none` is a real answer and has its own row, because most sandboxes do not need an alias
- * and Escape cannot mean "no thanks" in a chain where it abandons everything already
- * answered. `needs-site` asks the caller to go and add a site first.
+ * A list rather than a single question. A project with five sites and a sandbox reached
+ * through its own domain needs an address against several of them, and a picker that shows
+ * all five and then acts on one is a list pretending to be a question — you would have to
+ * walk back in four more times.
+ *
+ * So every site is a row carrying its current address, choosing one edits it, and the screen
+ * comes back with that row updated. **Done** ends it. Escape is deliberately not the way to
+ * finish: in the add-sandbox chain it abandons every answer already given.
+ *
+ * @returns the complete map to store, or undefined if the user backed out. `needs-site` asks
+ *   the caller to go and add a site first.
  */
-export type AliasAnswer =
-  | { kind: 'set'; site: string; address: string }
-  | { kind: 'none' }
-  | { kind: 'needs-site' };
-
-/**
- * Ask which site an alias is for, and what the address is.
- *
- * Always against a site the project already has, so the question is "where does this box
- * answer for RefArch?" rather than the much vaguer "what is this sandbox's URL?" — and an
- * alias can never name a site nothing else knows about.
- *
- * @returns what was decided, or undefined if the user backed out. An empty address means
- *   "no alias for that site", which is how one is removed.
- */
-export async function promptForAlias(
+export async function promptForAliases(
   sandbox: Sandbox,
   sites: readonly Storefront[],
-  /** Prefixes the titles, so the add-sandbox chain can number this step like its siblings. */
+  /** Prefixes the title, so the add-sandbox chain can number this step like its siblings. */
   stepPrefix?: string,
-): Promise<AliasAnswer | undefined> {
-  const current = sandbox.aliases ?? {};
+): Promise<Record<string, string> | 'needs-site' | undefined> {
+  const aliases: Record<string, string> = { ...(sandbox.aliases ?? {}) };
 
   // An alias whose site has since been removed from the project is still in the file, and
   // this is the only screen that can reach it. Leaving it out made it unreachable except by
   // hand-editing `sandboxes.json` — the exact act this extension exists to remove.
-  const orphaned = Object.keys(current).filter(
+  const orphaned = Object.keys(aliases).filter(
     (site) => !sites.some((storefront) => storefront.site === site),
   );
 
@@ -221,57 +214,80 @@ export async function promptForAlias(
       'An alias is the URL one sandbox answers on for a site, so there has to be a site first.',
       'Add a site…',
     );
-    return choice === 'Add a site…' ? { kind: 'needs-site' } : undefined;
+    return choice === 'Add a site…' ? 'needs-site' : undefined;
   }
 
-  const title = (suffix: string): string =>
-    stepPrefix ?? `Alias for ${sandboxLabel(sandbox)} — ${suffix}`;
+  for (;;) {
+    const set = Object.keys(aliases).length;
+    const items: AliasItem[] = [
+      {
+        label: '$(check) Done',
+        detail:
+          set === 0
+            ? `${sandboxLabel(sandbox)} answers on the standard address for every site`
+            : `${set === 1 ? '1 alias' : `${set} aliases`} on ${sandboxLabel(sandbox)}`,
+        site: undefined,
+      },
+      ...sites.map((storefront) => ({
+        label: storefrontLabel(storefront),
+        description: aliases[storefront.site],
+        detail:
+          aliases[storefront.site] === undefined
+            ? `Standard address on ${sandbox.hostname}`
+            : 'Answers here instead',
+        site: storefront.site,
+      })),
+      ...orphaned.map((site) => ({
+        label: site,
+        description: aliases[site],
+        detail: 'No longer a site in this project — clear it to remove the alias',
+        site,
+      })),
+    ];
 
-  const items: AliasItem[] = [
-    // First, and stated: "no alias" is the right answer for most sandboxes, and Escape is not
-    // a way to say it — in the add-sandbox chain Escape abandons everything answered so far.
-    {
-      label: 'No alias',
-      detail: `${sandboxLabel(sandbox)} answers on the standard address for every site`,
-      site: undefined,
-    },
-    ...sites.map((storefront) => ({
-      label: storefrontLabel(storefront),
-      description: current[storefront.site],
-      detail:
-        current[storefront.site] === undefined
-          ? `Standard address on ${sandbox.hostname}`
-          : 'Has an alias on this sandbox',
-      site: storefront.site,
-    })),
-    ...orphaned.map((site) => ({
-      label: site,
-      description: current[site],
-      detail: 'No longer a site in this project — choose it to remove the alias',
-      site,
-    })),
-  ];
+    const picked = await vscode.window.showQuickPick(items, {
+      title: stepPrefix ?? `Storefront aliases for ${sandboxLabel(sandbox)}`,
+      placeHolder: 'Choose a site to set where this sandbox answers for it',
+      matchOnDescription: true,
+    });
+    if (picked === undefined) {
+      return undefined;
+    }
+    if (picked.site === undefined) {
+      return aliases;
+    }
 
-  const picked = await vscode.window.showQuickPick(items, {
-    title: title('which site?'),
-    placeHolder: 'An alias applies to this sandbox only',
-    matchOnDescription: true,
-  });
-  if (picked === undefined) {
-    return undefined;
+    const address = await askForAddress(sandbox, picked.site, aliases[picked.site]);
+    if (address === undefined) {
+      // Backing out of one address returns to the list rather than abandoning the screen:
+      // the question was "which site", and that is still answerable.
+      continue;
+    }
+    if (address === '') {
+      delete aliases[picked.site];
+    } else {
+      aliases[picked.site] = address;
+    }
   }
-  if (picked.site === undefined) {
-    return { kind: 'none' };
-  }
-  const site = picked.site;
+}
 
+/**
+ * Ask where this sandbox answers for one site.
+ *
+ * @returns the address, `''` to use the standard one, or undefined if the user backed out.
+ */
+async function askForAddress(
+  sandbox: Sandbox,
+  site: string,
+  existing: string | undefined,
+): Promise<string | undefined> {
   const address = await vscode.window.showInputBox({
-    title: title(site),
+    title: `${sandboxLabel(sandbox)} — ${site}`,
     prompt:
       `The address this sandbox answers on for ${site} — the alias as Business Manager ` +
       'shows it, under SEO → Aliases. Leave blank to use the standard address.',
     placeHolder: 'dev-shop.example.com',
-    value: current[site] ?? '',
+    value: existing ?? '',
     // Liberal about the form, explicit about the result. Business Manager lists aliases as
     // bare hosts, so demanding a scheme meant being refused every time you pasted one — but
     // quietly rewriting what somebody typed is its own surprise. This takes either form and
@@ -296,29 +312,9 @@ export async function promptForAlias(
           };
     },
   });
+
   if (address === undefined) {
     return undefined;
   }
-
-  // Stored with a scheme whether or not one was typed, so everything downstream has one.
-  return {
-    kind: 'set',
-    site,
-    address: address.trim() === '' ? '' : normalizeStorefrontAlias(address),
-  };
-}
-
-/** Apply one alias answer to a sandbox's map, removing the entry when the address is blank. */
-export function withAlias(
-  aliases: Record<string, string> | undefined,
-  site: string,
-  address: string,
-): Record<string, string> {
-  const next = { ...(aliases ?? {}) };
-  if (address === '') {
-    delete next[site];
-  } else {
-    next[site] = address;
-  }
-  return next;
+  return address.trim() === '' ? '' : normalizeStorefrontAlias(address);
 }
