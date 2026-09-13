@@ -311,3 +311,51 @@ describe('config paths', () => {
     );
   });
 });
+
+describe('storefronts on a sandbox', () => {
+  it('keeps a list of site ids and aliases as given', () => {
+    // Not resolved to URLs here: a site id means nothing without the hostname, and the entry
+    // is allowed to change hostname later.
+    const { homeDir, projectDir } = setup({
+      project: {
+        sandboxes: [
+          sandbox('dev', 'abcd-001', { sites: ['RefArch', 'https://shop.example.com'] }),
+        ],
+      },
+    });
+
+    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toEqual([
+      'RefArch',
+      'https://shop.example.com',
+    ]);
+  });
+
+  it('is absent when not configured', () => {
+    const { homeDir, projectDir } = setup({
+      project: { sandboxes: [sandbox('dev', 'abcd-001')] },
+    });
+    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.sites).toBeUndefined();
+  });
+
+  it('drops a bad entry but keeps the sandbox', () => {
+    // A typo in one storefront should not cost the ability to switch to the instance.
+    const { homeDir, projectDir } = setup({
+      project: { sandboxes: [sandbox('dev', 'abcd-001', { sites: ['RefArch', 42, ''] })] },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(list.sandboxes).toHaveLength(1);
+    expect(list.sandboxes[0]?.sites).toEqual(['RefArch']);
+    expect(list.problems).toHaveLength(2);
+  });
+
+  it('reports a non-array and ignores it', () => {
+    const { homeDir, projectDir } = setup({
+      project: { sandboxes: [sandbox('dev', 'abcd-001', { sites: 'RefArch' })] },
+    });
+
+    const list = loadSandboxes({ homeDir, projectDir });
+    expect(list.sandboxes[0]?.sites).toBeUndefined();
+    expect(list.problems[0]?.message).toMatch(/"sites" must be an array/);
+  });
+});

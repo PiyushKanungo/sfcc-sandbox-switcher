@@ -19,7 +19,13 @@ export {
   type LocateResult,
 } from './dwjson';
 
-export { businessManagerUrl, normalizeHostname, shortenHostname } from './hostname';
+export {
+  businessManagerUrl,
+  logsUrl,
+  normalizeHostname,
+  shortenHostname,
+  storefrontUrl,
+} from './hostname';
 
 export { checkDwJsonExposure, type DwJsonExposure } from './git-exposure';
 

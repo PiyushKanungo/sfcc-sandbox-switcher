@@ -1,4 +1,10 @@
-import { businessManagerUrl, normalizeHostname, shortenHostname } from '../src/hostname';
+import {
+  businessManagerUrl,
+  logsUrl,
+  normalizeHostname,
+  shortenHostname,
+  storefrontUrl,
+} from '../src/hostname';
 
 describe('normalizeHostname (R4)', () => {
   it('expands a bare on-demand id', () => {
@@ -61,5 +67,53 @@ describe('businessManagerUrl (R11)', () => {
     expect(businessManagerUrl('abcd-001')).toBe(
       'https://abcd-001.dx.commercecloud.salesforce.com/on/demandware.store/Sites-Site',
     );
+  });
+});
+
+describe('logsUrl', () => {
+  it('points at the WebDAV log directory', () => {
+    expect(logsUrl('abcd-001')).toBe(
+      'https://abcd-001.dx.commercecloud.salesforce.com/on/demandware.servlet/webdav/Sites/Logs/',
+    );
+  });
+
+  it('normalises its input like everything else', () => {
+    expect(logsUrl('https://abcd-001.dx.commercecloud.salesforce.com:443/on/x')).toBe(
+      'https://abcd-001.dx.commercecloud.salesforce.com/on/demandware.servlet/webdav/Sites/Logs/',
+    );
+  });
+});
+
+describe('storefrontUrl', () => {
+  it('builds the generic path from a site id', () => {
+    expect(storefrontUrl('abcd-001', 'RefArch')).toBe(
+      'https://abcd-001.dx.commercecloud.salesforce.com/on/demandware.store/Sites-RefArch-Site/',
+    );
+  });
+
+  it('takes a full URL as given, for a site behind an alias', () => {
+    // An alias lives on a different domain, so there is no path to assemble.
+    expect(storefrontUrl('abcd-001', 'https://shop.example.com/uk')).toBe(
+      'https://shop.example.com/uk',
+    );
+  });
+
+  it('accepts the characters a site id can contain', () => {
+    expect(storefrontUrl('abcd-001', 'RefArch_Global-2')).toContain('Sites-RefArch_Global-2-Site');
+  });
+
+  it('rejects something that is neither, without quoting it', () => {
+    // R13: the value could be anything, including a secret pasted into the wrong field.
+    const bad = 'SUPERSECRET-CANARY /?&';
+    expect(() => storefrontUrl('abcd-001', bad)).toThrow();
+    try {
+      storefrontUrl('abcd-001', bad);
+    } catch (error) {
+      expect((error as Error).message).not.toContain('SUPERSECRET');
+    }
+  });
+
+  it('rejects an empty site', () => {
+    expect(() => storefrontUrl('abcd-001', '   ')).toThrow();
   });
 });

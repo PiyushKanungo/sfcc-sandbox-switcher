@@ -110,6 +110,8 @@ export interface SandboxChanges {
   hostname?: string;
   codeVersion?: string | null;
   username?: string | null;
+  /** Storefronts, replacing the whole list. `null` clears it. */
+  sites?: string[] | null;
   protected?: boolean;
 }
 
@@ -119,6 +121,7 @@ const EDITABLE_FIELDS: ReadonlyArray<keyof SandboxChanges> = [
   'hostname',
   'codeVersion',
   'username',
+  'sites',
   'protected',
 ];
 
@@ -162,7 +165,7 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
 
     // Normalise before storing, so the file always holds canonical hostnames.
     // `null` means "clear this field", which jsonc-parser expresses as `undefined`.
-    let stored: string | boolean | undefined;
+    let stored: string | boolean | string[] | undefined;
     if (field === 'hostname') {
       stored = normalizeHostname(value as string);
     } else {

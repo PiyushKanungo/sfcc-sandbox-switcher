@@ -4,7 +4,9 @@
   "title": "SFCC sandbox list",
   "description": "A list of SFCC sandboxes to switch between. Contains no secrets: passwords live in the OS keychain, never in this file.",
   "type": "object",
-  "required": ["sandboxes"],
+  "required": [
+    "sandboxes"
+  ],
   "additionalProperties": false,
   "properties": {
     "$schema": {
@@ -13,13 +15,18 @@
     "sandboxes": {
       "type": "array",
       "description": "Configured sandboxes. Ships empty; entries are added by the developer or committed by the team.",
-      "items": { "$ref": "#/definitions/sandbox" }
+      "items": {
+        "$ref": "#/definitions/sandbox"
+      }
     }
   },
   "definitions": {
     "sandbox": {
       "type": "object",
-      "required": ["id", "hostname"],
+      "required": [
+        "id",
+        "hostname"
+      ],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -46,6 +53,19 @@
           "type": "string",
           "description": "Business Manager username. The matching password is stored in the OS keychain under username@hostname."
         },
+        "sites": {
+          "type": "array",
+          "description": "Storefronts on this instance. Each entry is either a Business Manager site id such as \"RefArch\", or a full URL for a site reached through a configured alias. Site ids cannot be discovered without an authenticated API call, so they are declared here.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "RefArch",
+              "RefArchGlobal",
+              "https://shop.example.com"
+            ]
+          }
+        },
         "protected": {
           "type": "boolean",
           "description": "Require an explicit confirmation before switching to this sandbox. Use for shared integration and QA instances.",
@@ -64,7 +84,11 @@
           "hostname": "abcd-001.dx.commercecloud.salesforce.com",
           "codeVersion": "version1",
           "username": "first.last@example.com",
-          "protected": false
+          "protected": false,
+          "sites": [
+            "RefArch",
+            "RefArchGlobal"
+          ]
         },
         {
           "id": "integration",

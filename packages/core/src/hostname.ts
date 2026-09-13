@@ -89,3 +89,54 @@ export function shortenHostname(hostname: string): string {
 export function businessManagerUrl(hostname: string): string {
   return `https://${normalizeHostname(hostname)}/on/demandware.store/Sites-Site`;
 }
+
+/**
+ * WebDAV log directory for an instance.
+ *
+ * Deterministic from the hostname, like Business Manager — every B2C instance serves its logs
+ * from the same path, so nothing needs configuring.
+ *
+ * Prophet tails logs inside the editor and does it well; this is for the times you want the
+ * directory listing itself, to see what files exist or to download one whole.
+ */
+export function logsUrl(hostname: string): string {
+  return `https://${normalizeHostname(hostname)}/on/demandware.servlet/webdav/Sites/Logs/`;
+}
+
+/**
+ * Storefront URL for one site on an instance.
+ *
+ * Unlike Business Manager and the logs, this cannot be derived from the hostname alone: an
+ * instance hosts however many sites the project defines, and their ids are not discoverable
+ * without an authenticated API call — which this tool does not make.
+ *
+ * So `site` is whatever the developer configured, in either of the two forms that are
+ * actually useful, distinguished the same way hostnames are:
+ *
+ * - A site id such as `RefArch`, which becomes the generic storefront path on the instance.
+ * - A full URL, for a site reached through a configured alias. Aliases are an alternative
+ *   route to the same storefront rather than a replacement, so the generic path keeps working
+ *   either way — but somebody who has set one up usually wants it, since it is what their
+ *   customers see and often the only form where a custom domain's behaviour is observable.
+ *
+ * @throws {Error} if the value is neither. The message never quotes it (R13).
+ */
+export function storefrontUrl(hostname: string, site: string): string {
+  const trimmed = site.trim();
+  if (trimmed === '') {
+    throw new Error('A storefront needs a site id or a URL.');
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // A site id is a Business Manager identifier: letters, digits, dash and underscore.
+  if (!/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+    throw new Error(
+      'A storefront must be a site id like "RefArch", or a full URL beginning with https://.',
+    );
+  }
+
+  return `https://${normalizeHostname(hostname)}/on/demandware.store/Sites-${trimmed}-Site/`;
+}

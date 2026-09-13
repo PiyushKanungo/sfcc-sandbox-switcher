@@ -94,8 +94,8 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 
 - **A row** switches to that sandbox.
 - **The pencil** on a row edits it.
-- **The `⋯`** on a row opens the rest: Open Business Manager, forget its stored password,
-  remove it from your list.
+- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, forget its
+  stored password, remove it from your list.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
 
 Everything is also in the command palette (`Ctrl+Shift+P`, type `SFCC`), which is the only
@@ -110,9 +110,37 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
 | **SFCC Sandbox: Update or Forget Passwords** | Apply a new password across several sandboxes, or forget the stored ones so each is asked for again |
-| **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
+| **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser (the `⋯` menu also opens the storefront and the logs) |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
+
+## Opening an instance in the browser
+
+The `⋯` on any sandbox row opens three things for **that** sandbox, not whichever one you
+happen to be pointed at.
+
+**Business Manager** and **the logs** need no setup — both live at a fixed path on every
+instance, so the hostname is enough. The logs open the WebDAV directory listing, which is the
+place to go when you want to see what files exist or download one whole; Prophet tails them
+inside the editor and does that better.
+
+**A storefront** needs one thing the hostname cannot supply. An instance hosts as many sites as
+the project defines, and their ids are only discoverable through an authenticated API call this
+extension does not make — so the first time you ask, it asks you, and offers to remember the
+answer:
+
+```json
+{
+  "id": "dev",
+  "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+  "sites": ["RefArch", "RefArchGlobal"]
+}
+```
+
+With several listed, it asks which. Each entry is either a **site id**, which becomes the
+generic storefront path on that instance, or a **full URL** for a site reached through a
+configured alias — an alias lives on its own domain, so there is no path to assemble and the
+URL is used exactly as written.
 
 ## Settings
 

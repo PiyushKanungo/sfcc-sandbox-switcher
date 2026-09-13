@@ -26,6 +26,14 @@ export interface Sandbox {
   codeVersion?: string;
   /** Business Manager username; keys the keychain entry together with the hostname. */
   username?: string;
+  /**
+   * Storefronts on this instance, as site ids or full URLs.
+   *
+   * An instance hosts however many sites a project defines, and their ids cannot be discovered
+   * without an authenticated API call, so they are declared rather than found. A full URL
+   * covers a site reached through a configured alias.
+   */
+  sites?: string[];
   /** Require confirmation before switching here (R12). */
   protected: boolean;
   /** Which list this entry came from. Used to explain overrides in the UI. */
@@ -196,10 +204,49 @@ function parseSandboxList(
       sandbox.username = username;
     }
 
+    const sites = parseSites(entry['sites'], id, reject);
+    if (sites !== undefined) {
+      sandbox.sites = sites;
+    }
+
     sandboxes.push(sandbox);
   });
 
   return { sandboxes, problems };
+}
+
+/**
+ * Validate the optional `sites` array.
+ *
+ * Entries are not resolved to URLs here. A site id is meaningless without the hostname it
+ * belongs to, and storing the assembled URL would bake in a host that the entry is allowed to
+ * change later — so the raw value is kept and the URL built at the moment it is opened.
+ *
+ * A bad entry is dropped with a problem reported rather than rejecting the whole sandbox: a
+ * typo in one storefront should not cost you the ability to switch to the instance.
+ */
+function parseSites(
+  value: unknown,
+  id: string,
+  reject: (message: string) => void,
+): string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    reject(`Sandbox ${JSON.stringify(id)}: "sites" must be an array; ignoring it.`);
+    return undefined;
+  }
+
+  const sites = value.filter((site, position): site is string => {
+    if (typeof site !== 'string' || site.trim() === '') {
+      reject(`Sandbox ${JSON.stringify(id)}: site ${position} must be a non-empty string.`);
+      return false;
+    }
+    return true;
+  });
+
+  return sites.length === 0 ? undefined : sites;
 }
 
 /** Read one list file. A missing file is normal and yields an empty list, not a problem. */

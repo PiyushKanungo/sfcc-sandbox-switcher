@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+**Open the storefront and the logs, not just Business Manager.** Both are on the `⋯` menu of
+each sandbox row, and both act on that row rather than on whichever instance you are pointed
+at.
+
+The logs need no setup — every instance serves its WebDAV log directory from the same path.
+This opens the listing, for when you want to see what files exist or take one whole; Prophet
+tails them in the editor and does that better.
+
+Storefronts need something the hostname cannot supply. An instance hosts as many sites as the
+project defines, and their ids are not discoverable without an authenticated API call this
+extension does not make. So the first time you ask it asks you, then offers to remember the
+answer on the sandbox entry. List several and it asks which one.
+
+Each site is either an id like `RefArch`, which becomes the generic storefront path, or a full
+URL for a site behind a configured alias — an alias lives on its own domain, so the URL is used
+as written rather than assembled.
+
 ## 0.5.0
 
 **New: forget all stored passwords.** The key in the picker's title bar now offers two ways
