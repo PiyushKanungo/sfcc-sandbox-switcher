@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.7.1
+
+Where a sandbox list is saved, and what that means for the repository you are in.
+
+**A project list offers to stay out of your source control.** A project list is meant to be
+committed — that is what it is for. But the first person on a team to try this is left with an
+untracked file in their changes until the team adopts it, which is a nuisance and an accidental
+commit waiting to happen. So when one is first created inside a repository, the extension asks
+once — at creation, and never again whichever way you answer: keep it out of your changes, or leave
+it visible. The second names the file it will write — a line in
+`.git/info/exclude`, which git keeps inside your own clone — because agreeing to let something
+edit your repository is easier when you can see what it will touch. `.gitignore` is left alone
+on purpose, since editing it would change a file the whole team pulls.
+
+The exposure check also understands `.git/info/exclude` now, so a file hidden that way is no
+longer reported as exposed.
+
+**Two places to save a sandbox, not three.** A third row offered "somewhere else", which read
+as a third destination and was not one: it *replaced* the personal location, so sandboxes
+already saved there stopped appearing — still on disk, invisible, with nothing said, and in
+every project rather than just the one you were in. Moving the personal list is now a gear on
+the Personal row, where it belongs, and it offers to take the sandboxes with it.
+
+**"Where should it be saved?" says what follows from each answer.** The rows named the two
+places — Personal and This project — without saying what that meant, so the choice came down
+to guesswork, and the wrong guess is the one that puts a new file in a team's repository. Each
+row now says who will see it: every project on your machine and only you, or this project
+alone, shared if you commit it. What happens about source control is the next question rather
+than a clause in the row.
+
 ## 0.7.0
 
 **Storefronts, as two facts kept apart.** A **site** belongs to the project: `RefArch` is
@@ -57,32 +87,6 @@ under SEO → Aliases, so demanding `https://` meant a correction every time som
 one. `dev-shop.example.com` is now accepted and stored with the scheme, and the field shows
 what it will save while you type rather than rewriting your input silently. A scheme or path
 you type yourself is kept as entered.
-
-**A project list offers to stay out of your source control.** A project list is meant to be
-committed — that is what it is for. But the first person on a team to try this is left with an
-untracked file in their changes until the team adopts it, which is a nuisance and an accidental
-commit waiting to happen. So when one is first created inside a repository, the extension asks
-once — at creation, and never again whichever way you answer: keep it out of your changes, or leave
-it visible. The second names the file it will write — a line in
-`.git/info/exclude`, which git keeps inside your own clone — because agreeing to let something
-edit your repository is easier when you can see what it will touch. `.gitignore` is left alone
-on purpose, since editing it would change a file the whole team pulls.
-
-The exposure check also understands `.git/info/exclude` now, so a file hidden that way is no
-longer reported as exposed.
-
-**Two places to save a sandbox, not three.** A third row offered "somewhere else", which read
-as a third destination and was not one: it *replaced* the personal location, so sandboxes
-already saved there stopped appearing — still on disk, invisible, with nothing said, and in
-every project rather than just the one you were in. Moving the personal list is now a gear on
-the Personal row, where it belongs, and it offers to take the sandboxes with it.
-
-**"Where should it be saved?" says what follows from each answer.** The rows named the two
-places — Personal and This project — without saying what that meant, so the choice came down
-to guesswork, and the wrong guess is the one that puts a new file in a team's repository. Each
-row now says who will see it: every project on your machine and only you, or this project and
-your team if you commit it. The project row also says the thing nobody can guess — that it will
-otherwise sit in their source-control changes.
 
 **The first run is no longer the worst moment in the product.** Opening a project with a
 `dw.json` and nothing saved used to show a question mark meaning "this may have been edited by
