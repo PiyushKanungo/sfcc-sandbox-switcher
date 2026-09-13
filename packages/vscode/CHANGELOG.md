@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0
+## 0.5.1
 
 **Open the storefront and the logs, not just Business Manager.** Both are on the `⋯` menu of
 each sandbox row, and both act on that row rather than on whichever instance you are pointed
@@ -22,7 +22,9 @@ user's behalf only hides the question. Asking also makes each prompt specific ab
 will accept.
 
 Storefronts can be added and removed through the pencil on a row, under **Storefronts** —
-previously there was no way to change them short of editing the JSON.
+previously there was no way to change them short of editing the JSON. The list you get when an
+instance hosts several also ends with **Add a storefront…**, so a new one can be added from the
+list you are already looking at rather than from a different menu.
 
 ## 0.5.0
 

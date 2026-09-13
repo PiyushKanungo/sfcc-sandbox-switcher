@@ -79,11 +79,43 @@ async function openStorefront(
   }
 
   if (sites.length > 1) {
-    const picked = await vscode.window.showQuickPick(
-      sites.map((site) => ({ ...describeStorefront(site), site })),
-      { title: `${sandboxLabel(sandbox)} — which storefront?` },
-    );
-    return picked === undefined ? false : openSite(sandbox, picked.site, session, false);
+    interface StorefrontItem extends vscode.QuickPickItem {
+      /** Absent on the row that adds a new one. */
+      site?: string;
+    }
+
+    const items: StorefrontItem[] = [
+      ...sites.map((site) => ({ ...describeStorefront(site), site })),
+      // Same place the sandbox picker keeps its own "Add…": at the bottom of the list you
+      // are already looking at, rather than behind a different menu.
+      { label: '$(add) Add a storefront…', detail: 'A site id, or a URL for its own domain' },
+    ];
+
+    const picked = await vscode.window.showQuickPick(items, {
+      title: `${sandboxLabel(sandbox)} — which storefront?`,
+    });
+    if (picked === undefined) {
+      return false;
+    }
+
+    if (picked.site !== undefined) {
+      return openSite(sandbox, picked.site, session, false);
+    }
+
+    const added = await promptForStorefront(sandbox);
+    if (added === undefined) {
+      return false;
+    }
+    if (sites.includes(added)) {
+      void vscode.window.showInformationMessage('That storefront is already on this sandbox.');
+      return false;
+    }
+
+    // Saved without asking: choosing "Add" is the answer to "do you want to keep this?", and
+    // asking again would be asking the same question twice.
+    const saved = saveStorefront(sandbox, added, session);
+    await openSite(sandbox, added, session, false);
+    return saved;
   }
 
   const site = await promptForStorefront(sandbox);
@@ -92,6 +124,22 @@ async function openStorefront(
   }
 
   return openSite(sandbox, site, session, true);
+}
+
+/** Append a storefront to the sandbox entry. @returns true when the list changed. */
+function saveStorefront(
+  sandbox: Sandbox,
+  site: string,
+  session: Session & { kind: 'ready' },
+): boolean {
+  try {
+    return updateSandbox(listFileFor(sandbox, session), sandbox.id, {
+      sites: [...(sandbox.sites ?? []), site],
+    });
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);
+    return false;
+  }
 }
 
 /** Open one storefront, optionally offering to remember it on the sandbox entry. */
@@ -117,19 +165,7 @@ async function openSite(
     'Save it',
     'Not now',
   );
-  if (choice !== 'Save it') {
-    return false;
-  }
-
-  try {
-    updateSandbox(listFileFor(sandbox, session), sandbox.id, {
-      sites: [...(sandbox.sites ?? []), site],
-    });
-    return true;
-  } catch (error) {
-    void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);
-    return false;
-  }
+  return choice === 'Save it' ? saveStorefront(sandbox, site, session) : false;
 }
 
 async function forgetPassword(

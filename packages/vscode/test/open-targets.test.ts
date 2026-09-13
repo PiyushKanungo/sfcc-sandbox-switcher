@@ -401,3 +401,89 @@ describe('editing storefronts', () => {
     expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
   });
 });
+
+describe('adding a storefront from the picker', () => {
+  // With sites already configured the picker used to offer only a choice between them, so
+  // adding another meant leaving and going through the pencil. The sandbox picker keeps its
+  // own "Add…" at the bottom of the list; this one now matches.
+
+  const TWO_SITES = [
+    {
+      id: 'dev',
+      hostname: 'abcd-001.dx.commercecloud.salesforce.com',
+      sites: ['RefArch', 'RefArchGlobal'],
+    },
+  ];
+
+  it('offers an Add row alongside the configured ones', async () => {
+    makeWorkspace(TWO_SITES);
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string }>) => {
+      expect(items.map((item) => item.label)).toEqual([
+        'RefArch',
+        'RefArchGlobal',
+        '$(add) Add a storefront…',
+      ]);
+      return undefined;
+    });
+    await runPicker();
+
+    expect(shown.openedExternal).toEqual([]);
+  });
+
+  it('saves the new one and opens it, without asking twice', async () => {
+    // Choosing "Add" already answers "do you want to keep this?".
+    const dir = makeWorkspace(TWO_SITES);
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'RefArchUK');
+    await runPicker();
+
+    expect(shown.openedExternal.join(' ')).toContain('Sites-RefArchUK-Site');
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ sites?: string[] }>;
+    };
+    expect(list.sandboxes[0]?.sites).toEqual(['RefArch', 'RefArchGlobal', 'RefArchUK']);
+    // No "remember this?" prompt was shown.
+    expect(shown.information.join(' ')).not.toContain('Remember this storefront');
+  });
+
+  it('refuses a duplicate rather than listing it twice', async () => {
+    const dir = makeWorkspace(TWO_SITES);
+    activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'RefArch');
+    await runPicker();
+
+    expect(shown.information.join(' ')).toContain('already on this sandbox');
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+  });
+
+  it('changes nothing when the add is abandoned', async () => {
+    const dir = makeWorkspace(TWO_SITES);
+    activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    responses.quickPick.push(undefined); // dismissed at the kind step
+    await runPicker();
+
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+    expect(shown.openedExternal).toEqual([]);
+  });
+});
