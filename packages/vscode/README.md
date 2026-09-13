@@ -112,7 +112,7 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Add Sandbox** | Save a new sandbox, choosing where the list is kept |
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
-| **SFCC Sandbox: Update or Forget Passwords** | Apply a new password across several sandboxes, or forget the stored ones so each is asked for again |
+| **SFCC Sandbox: Update or Forget Passwords** | Store a new password for an account or one sandbox, or forget the stored ones so each is asked for again |
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser (the `⋯` menu also opens the storefront and the logs) |
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
