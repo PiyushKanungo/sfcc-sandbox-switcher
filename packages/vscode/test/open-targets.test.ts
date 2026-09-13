@@ -533,16 +533,18 @@ describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
     expect(readList(dir).sandboxes[1]?.sites).toBeUndefined();
   });
 
-  it('adds another from the "Storefronts…" menu, which is how you find it', async () => {
-    // "I saved one and now I cannot add another" was the first thing anyone hit: the only
-    // route was the pencil, which nobody looks at for this.
+  it('is managed from the picker, not from a sandbox row', async () => {
+    // A list-wide action on a per-sandbox row would misrepresent what it does — the same
+    // reason the password key sits in the title bar rather than on an entry.
     const dir = makeWorkspace(
       [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
       ['RefArch'],
     );
     activateExtension();
 
-    openMenu('dev', 'Storefronts…');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Storefronts…')),
+    );
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Add a storefront')),
     );
@@ -555,19 +557,38 @@ describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
     ]);
   });
 
-  it('removes a shared one from the same menu', async () => {
+  it('removes a shared one from the same place', async () => {
     const dir = makeWorkspace(
       [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
       ['RefArch', 'RefArchGlobal'],
     );
     activateExtension();
 
-    openMenu('dev', 'Storefronts…');
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Storefronts…')),
+    );
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Remove RefArchGlobal')),
     );
     await runPicker();
 
+    expect(readList(dir).sites).toEqual(['RefArch']);
+  });
+
+  it('keeps opening on the row, because that part really is per-sandbox', async () => {
+    const dir = makeWorkspace(
+      [
+        { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+        { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    openMenu('qa', 'Open storefront');
+    await runPicker();
+
+    expect(shown.openedExternal.join(' ')).toContain('abcd-002');
     expect(readList(dir).sites).toEqual(['RefArch']);
   });
 

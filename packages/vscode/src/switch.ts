@@ -13,6 +13,7 @@ import {
   credentialAccount,
   normalizeHostname,
   shortenHostname,
+  storefrontLabel,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import type { SecretStorageCredentialStore } from './secret-storage';
@@ -25,7 +26,7 @@ export type SwitchTarget =
 
 interface QuickPickSandboxItem extends vscode.QuickPickItem {
   target?: SwitchTarget;
-  action?: 'add';
+  action?: 'add' | 'storefronts';
   /** Set on rows representing a saved sandbox, so the edit button knows what it belongs to. */
   sandbox?: Sandbox;
 }
@@ -40,6 +41,13 @@ interface QuickPickSandboxItem extends vscode.QuickPickItem {
 export type PickerResult =
   | { kind: 'switch'; target: SwitchTarget }
   | { kind: 'add' }
+  /**
+   * The shared storefront list.
+   *
+   * At this level rather than on a row because it is not about one sandbox: every entry in
+   * the list uses it. The same reason the password key is in the title bar.
+   */
+  | { kind: 'storefronts' }
   | { kind: 'edit'; sandbox: Sandbox }
   /** The row's overflow menu: actions that apply to one sandbox. */
   | { kind: 'actions'; sandbox: Sandbox }
@@ -128,6 +136,17 @@ export async function pickTarget(
     action: 'add',
   };
 
+  const storefrontsItem: QuickPickSandboxItem = {
+    label: '$(browser) Storefronts…',
+    detail:
+      session.sites.length === 0
+        ? 'Sites every sandbox can open — none configured yet'
+        : `Sites every sandbox can open · ${session.sites
+            .map((storefront) => storefrontLabel(storefront))
+            .join(' · ')}`,
+    action: 'storefronts',
+  };
+
   /** Rebuild the item list, offering whatever the user has typed as an ad-hoc target. */
   const refresh = (value: string): void => {
     const items = configured();
@@ -154,7 +173,7 @@ export async function pickTarget(
       }
     }
 
-    items.push(addItem);
+    items.push(addItem, storefrontsItem);
     picker.items = items;
 
     // Which row is highlighted is which row Enter activates, so it is a safety decision
@@ -185,6 +204,8 @@ export async function pickTarget(
         const selected = picker.selectedItems[0];
         if (selected?.action === 'add') {
           resolve({ kind: 'add' });
+        } else if (selected?.action === 'storefronts') {
+          resolve({ kind: 'storefronts' });
         } else if (selected?.target !== undefined) {
           resolve({ kind: 'switch', target: selected.target });
         } else {

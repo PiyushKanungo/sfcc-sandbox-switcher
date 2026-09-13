@@ -23,9 +23,13 @@ blank and nothing changes.
 easy to miss and pointless to answer — nobody enters a storefront they do not want. It saves
 immediately.
 
-**There is now an obvious way to add a second one.** *Storefronts…* on the `⋯` menu adds and
-removes them, and the "which storefront?" picker carries an *Add a storefront…* row. Previously
-the only route was the pencil, which is not where anyone looked.
+**There is now an obvious way to add a second one.** *Storefronts…* sits at the bottom of the
+sandbox picker, next to *Add a sandbox…*, and the "which storefront?" picker carries an *Add a
+storefront…* row. Previously the only route was the pencil, which is not where anyone looked.
+
+It is at the picker's level rather than on a sandbox's `⋯` menu because the list is not about
+one sandbox — the same reason the password key sits in the title bar. Opening a storefront
+stays on the row: that part genuinely is per-sandbox.
 
 **One sandbox can still differ.** The pencil's *Storefronts* field edits that entry alone, and
 an entry with its own list stops inheriting the shared one — with *Use the shared storefronts

@@ -12,7 +12,7 @@ import { runAddSandbox } from './add-sandbox';
 import { showDiagnostics } from './diagnostics';
 import { editSandbox, editSandboxEntry } from './edit-sandbox';
 import { runRemoveSandbox } from './remove-sandbox';
-import { showSandboxActions } from './sandbox-actions';
+import { manageSharedStorefronts, showSandboxActions } from './sandbox-actions';
 import { handlePasswordChange, offerToReplaceActivePassword } from './update-password';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
@@ -73,6 +73,15 @@ async function runSwitch(context: CommandContext): Promise<void> {
   if (choice.kind === 'actions') {
     const outcome = await showSandboxActions(choice.sandbox, ready, context.secrets);
     if (outcome.changed) {
+      context.refresh();
+    }
+    return;
+  }
+
+  if (choice.kind === 'storefronts') {
+    // List-wide, so there is no sandbox to write against: the change goes to whichever list
+    // file the entries themselves came from.
+    if (await manageSharedStorefronts(ready)) {
       context.refresh();
     }
     return;

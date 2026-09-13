@@ -94,8 +94,10 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 
 - **A row** switches to that sandbox.
 - **The pencil** on a row edits it.
-- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, managing
-  storefronts, forgetting its stored password, removing it from your list.
+- **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, forgetting
+  its stored password, removing it from your list.
+- **Storefronts…** at the bottom of the picker manages the sites every sandbox can open. It
+  sits there rather than on a row because it is not about one sandbox.
 - **The key** in the picker's title bar updates or forgets Business Manager passwords.
 
 The sandbox you are currently on is listed first and highlighted, so the row actions you
@@ -157,8 +159,10 @@ Leave it blank and the site id is used as-is.
 Nothing asks you to confirm the save. Choosing to add a storefront is already the decision to
 keep it.
 
-**To add or remove them**, use **Storefronts…** on the `⋯` menu. That edits the shared list, so
-a change reaches every sandbox.
+**To add or remove them**, use **Storefronts…** at the bottom of the sandbox picker. It is
+there rather than on a sandbox's `⋯` menu because the list is not about one sandbox — the same
+reason the password key sits in the title bar. Opening a storefront stays on the row, since
+that part genuinely is per-sandbox: it opens on that instance.
 
 ### When one sandbox really is different
 

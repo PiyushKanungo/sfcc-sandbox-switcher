@@ -141,32 +141,6 @@ async function openStorefront(
 }
 
 /**
- * Manage the storefronts this sandbox sees.
- *
- * On the row menu rather than only behind the pencil, because "I saved one and now cannot add
- * another" was the first thing anyone hit. Edits the shared list, which is what a sandbox
- * uses unless it has been given its own.
- *
- * @returns true when a list file changed.
- */
-async function manageStorefrontsFor(
-  sandbox: Sandbox,
-  session: Session & { kind: 'ready' },
-): Promise<boolean> {
-  const perSandbox = sandbox.sites !== undefined;
-  const updated = await manageStorefronts(sandbox, {
-    sites: storefrontsFor(sandbox, session.sites),
-    shared: session.sites,
-    perSandbox,
-  });
-  if (updated === undefined) {
-    return false;
-  }
-
-  return saveStorefront(sandbox, updated, session);
-}
-
-/**
  * Write a storefront list back.
  *
  * Where it goes follows what the sandbox is already doing: an entry with its own list keeps
@@ -268,14 +242,6 @@ export async function showSandboxActions(
       run: () => openStorefront(sandbox, session),
     },
     {
-      label: '$(list-unordered) Storefronts…',
-      detail:
-        sandbox.sites === undefined
-          ? 'Add or remove the sites every sandbox shows'
-          : `${sandboxLabel(sandbox)} has its own list`,
-      run: () => manageStorefrontsFor(sandbox, session),
-    },
-    {
       label: '$(output) Open logs',
       detail: 'The WebDAV log directory for this instance',
       run: () => openLogs(sandbox),
@@ -301,4 +267,40 @@ export async function showSandboxActions(
   }
 
   return { changed: await picked.run() };
+}
+
+/**
+ * Manage the storefronts every sandbox in the list can open.
+ *
+ * Reached from the picker rather than from a row, because it is not about one sandbox. Where
+ * it is written follows the entries themselves: a project list when that is where the
+ * sandboxes live, a personal one otherwise — the same rule every other edit uses.
+ *
+ * @returns true when a list file changed.
+ */
+export async function manageSharedStorefronts(
+  session: Session & { kind: 'ready' },
+): Promise<boolean> {
+  const updated = await manageStorefronts({ sites: session.sites, shared: session.sites });
+  if (updated === undefined || updated === null) {
+    return false;
+  }
+
+  // Any entry will do — `listFileFor` only asks which list an entry belongs to, and the
+  // shared storefronts belong to that same file.
+  const anchor = session.sandboxes[0];
+  if (anchor === undefined) {
+    void vscode.window.showInformationMessage(
+      'Add a sandbox first — storefronts are stored alongside your sandbox list.',
+    );
+    return false;
+  }
+
+  try {
+    setSharedStorefronts(listFileFor(anchor, session), updated);
+    return true;
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not save the storefront: ${(error as Error).message}`);
+    return false;
+  }
 }

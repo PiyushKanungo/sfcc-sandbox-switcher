@@ -94,10 +94,10 @@ async function askForValue(
     // anything done here is written to the entry — including the first addition, which is
     // what turns an inheriting sandbox into an overriding one. The shared list is edited from
     // the row's `⋯` menu instead.
-    const sites = await manageStorefronts(sandbox, {
+    const sites = await manageStorefronts({
       sites: sandbox.sites ?? [],
       shared: session.sites,
-      perSandbox: true,
+      sandbox,
     });
     if (sites === undefined) {
       return undefined;
