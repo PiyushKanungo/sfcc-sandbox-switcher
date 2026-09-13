@@ -1,7 +1,7 @@
 # SFCC Sandbox Switcher
 
-[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/piyushkanungo.sfcc-sandbox-switcher?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/piyushkanungo.sfcc-sandbox-switcher)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
+[![Marketplace](https://vsmarketplacebadges.dev/version-short/piyushkanungo.sfcc-sandbox-switcher.svg?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/piyushkanungo.sfcc-sandbox-switcher.svg)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Make the SFCC sandbox you are pointed at **impossible to forget** — and trivial to change.
