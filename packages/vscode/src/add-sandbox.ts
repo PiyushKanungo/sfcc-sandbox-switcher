@@ -335,20 +335,24 @@ async function offerToExcludeList(
     return;
   }
 
+  // Says what it will do, not just what it will achieve. Somebody careful about their
+  // repository deserves to know which file is about to be written before they agree, and
+  // that the one their team pulls is not it.
   const choice = await vscode.window.showInformationMessage(
-    'sandboxes.json will show up in your source control. Commit it to share this list with ' +
-      'your team, or keep it out of your changes if they do not use this extension.',
-    'Keep it out of my changes',
+    'sandboxes.json will show up in your source control. Adding it to .git/info/exclude ' +
+      'keeps it out of your changes — that file is private to your clone, and .gitignore is ' +
+      'left alone.',
+    'Add the exclude rule',
     'I will commit it',
   );
-  if (choice !== 'Keep it out of my changes') {
+  if (choice !== 'Add the exclude rule') {
     return;
   }
 
   try {
     addLocalExclude(exposure.repositoryRoot, 'sandboxes.json');
     vscode.window.setStatusBarMessage(
-      '$(check) sandboxes.json hidden from git, in this clone only',
+      '$(check) Added sandboxes.json to .git/info/exclude',
       4000,
     );
   } catch (error) {

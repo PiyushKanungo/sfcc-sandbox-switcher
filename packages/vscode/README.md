@@ -109,15 +109,16 @@ If your team has not adopted this extension yet, a project list is an untracked 
 your changes. The extension asks once, when it first creates one inside a repository — never
 again, whichever way you answer:
 
-> sandboxes.json will show up in your source control. Commit it to share this list with your
-> team, or keep it out of your changes if they do not use this extension.
+> sandboxes.json will show up in your source control. Adding it to .git/info/exclude keeps it
+> out of your changes — that file is private to your clone, and .gitignore is left alone.
 >
-> **Keep it out of my changes**  ·  **I will commit it**
+> **Add the exclude rule**  ·  **I will commit it**
 
-Choosing the first adds a line to `.git/info/exclude`, which git keeps inside your own clone
-and never shares — so the file stops appearing for you and nothing your team pulls is touched.
-`.gitignore` is deliberately left alone for that reason. When the team does adopt it, delete
-the line and commit the file.
+It names the file it is about to write, because it is your repository. `.git/info/exclude` is
+git's own place for per-clone ignore rules: it is never committed and never shared, so the file
+stops appearing for you and nothing your team pulls is touched. `.gitignore` is deliberately
+left alone for that reason. When the team does adopt the extension, delete the line and commit
+the file.
 
 ## Finding things
 
