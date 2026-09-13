@@ -114,6 +114,21 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Clear Stored Password for Active Sandbox** | Forget a keychain entry |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
 
+## Settings
+
+All optional. The defaults suit most people.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `sfccSandboxSwitcher.statusBar.alignment` | `right` | Which side of the status bar the indicator sits on. Move it to `left` if your right side is crowded. |
+| `sfccSandboxSwitcher.statusBar.priority` | `100` | Ordering within that side. Higher sits further left, and is less likely to be dropped when the bar runs out of room. |
+| `sfccSandboxSwitcher.confirmProtectedSwitch` | `true` | Ask before switching to an instance flagged `protected`. |
+| `sfccSandboxSwitcher.warnWhenDwJsonIsCommittable` | `true` | Warn when `dw.json` sits in a git repository with no `.gitignore` rule covering it. |
+| `sfccSandboxSwitcher.sandboxListPath` | *(blank)* | Where your personal list is kept. Blank means `~/.dw-json-manager/sandboxes.json`. Set it if you keep the file elsewhere — the list is only read from a location the extension knows about. |
+
+There is also an environment variable, `DW_JSON_MANAGER_HOME`, for machines where the home
+directory is redirected to a network share.
+
 ## When your Business Manager password expires
 
 Most teams authenticate to every sandbox with one Business Manager account, and most
@@ -155,6 +170,15 @@ and no tool can change it — Prophet and everything else read it from there.
 
 So **keep `dw.json` out of version control**. The extension warns you if it sits in a git
 repository without a `.gitignore` rule covering it, and offers to add one.
+
+## Reporting a problem
+
+Use the **Q & A** tab on this page. Include the output of **SFCC Sandbox: Show Diagnostics** —
+it is already redacted, so hostnames, usernames and paths are removed and passwords are never
+included. That report usually answers the question on its own.
+
+Please do not paste a real sandbox hostname or a password. The whole point of this extension is
+that those stay on your machine.
 
 ## License
 

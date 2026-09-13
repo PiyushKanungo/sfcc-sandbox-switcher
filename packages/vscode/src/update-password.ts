@@ -196,7 +196,7 @@ export async function updatePassword(
  *
  * @returns true when anything was removed.
  */
-export async function forgetAllPasswords(
+async function forgetAllPasswords(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
 ): Promise<boolean> {

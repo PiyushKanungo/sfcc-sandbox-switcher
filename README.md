@@ -62,6 +62,11 @@ does them well. This works alongside it.
 A companion CLI is described in the PRD but is **not built yet**; only the two packages above
 exist today.
 
+This repository is private, so the published extension deliberately links to none of it — a
+Marketplace listing pointing at a 404 is worse than one pointing nowhere. Bug reports come
+through the listing's Q & A tab, and the demo on that page is served from a separate public
+assets repository.
+
 ## Development
 
 Requires Node 16.20 or newer. See [CONTRIBUTING.md](CONTRIBUTING.md) for the handful of rules

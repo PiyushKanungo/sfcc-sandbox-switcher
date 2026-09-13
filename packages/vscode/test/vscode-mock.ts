@@ -362,15 +362,6 @@ export const window = {
   },
 };
 
-/** Extension metadata lookup, used to report the running version in diagnostics. */
-export const extensions = {
-  getExtension(id: string): { packageJSON: { version: string } } | undefined {
-    return id === 'piyushkanungo.sfcc-sandbox-switcher'
-      ? { packageJSON: { version: '0.0.0-test' } }
-      : undefined;
-  },
-};
-
 /** VS Code's own version, reported in diagnostics. */
 export const version = '1.75.0-test';
 

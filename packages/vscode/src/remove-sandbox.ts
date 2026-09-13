@@ -1,20 +1,64 @@
 /**
  * Removing a sandbox from a list (R5).
  *
- * Removing the entry never touches the instance, and the placeholder says so — the word
- * "remove" next to a production hostname deserves that reassurance.
+ * One implementation, used by both the command palette and the row's overflow menu. They used
+ * to be separate and had drifted: the palette route removed an entry without confirming at
+ * all, while the row route asked first. Two answers to "is this destructive enough to
+ * confirm?" is one too many, and the less careful one was the one a stranger would find first.
  */
 
-import { credentialAccount, removeSandbox, sandboxLabel } from '@dw-json-manager/core';
+import { credentialAccount, removeSandbox, sandboxLabel, type Sandbox } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { listFileFor } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
 
 /**
- * Run the remove flow.
+ * Remove one already-chosen sandbox, confirming first.
  *
  * @returns true when the list changed, so the caller knows to refresh.
+ */
+export async function removeSandboxEntry(
+  sandbox: Sandbox,
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+): Promise<boolean> {
+  // Modal, because a list entry is often the only record of a sandbox written down anywhere,
+  // and by the time this appears the row it came from is no longer on screen to check against.
+  const confirmed = await vscode.window.showWarningMessage(
+    `Remove "${sandboxLabel(sandbox)}" from your list?`,
+    {
+      modal: true,
+      detail: 'This removes the entry only. The instance itself is untouched.',
+    },
+    'Remove',
+  );
+  if (confirmed !== 'Remove') {
+    return false;
+  }
+
+  const file = listFileFor(sandbox, session);
+  try {
+    if (!removeSandbox(file, sandbox.id)) {
+      void vscode.window.showWarningMessage(
+        `"${sandbox.id}" was not found in its list file. It may have been edited elsewhere.`,
+      );
+      return false;
+    }
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not remove sandbox: ${(error as Error).message}`);
+    return false;
+  }
+
+  vscode.window.setStatusBarMessage(`$(check) Removed ${sandboxLabel(sandbox)}`, 4000);
+  await offerToForgetPassword(sandbox, session, secrets);
+  return true;
+}
+
+/**
+ * Pick a sandbox, then remove it.
+ *
+ * @returns true when the list changed.
  */
 export async function runRemoveSandbox(
   session: Session & { kind: 'ready' },
@@ -41,36 +85,19 @@ export async function runRemoveSandbox(
     return false;
   }
 
-  const file = listFileFor(picked.sandbox, session);
-
-  try {
-    const removed = removeSandbox(file, picked.sandbox.id);
-    if (!removed) {
-      void vscode.window.showWarningMessage(
-        `"${picked.sandbox.id}" was not found in its list file. It may have been edited elsewhere.`,
-      );
-      return false;
-    }
-    vscode.window.setStatusBarMessage(`$(check) Removed ${sandboxLabel(picked.sandbox)}`, 4000);
-    await offerToForgetPassword(picked.sandbox, session, secrets);
-    return true;
-  } catch (error) {
-    void vscode.window.showErrorMessage(`Could not remove sandbox: ${(error as Error).message}`);
-    return false;
-  }
+  return removeSandboxEntry(picked.sandbox, session, secrets);
 }
 
 /**
- * Offer to forget the password for a sandbox that has just been removed.
+ * Offer to forget the password of a sandbox that has just been removed.
  *
- * A credential outliving the entry it belongs to is a secret nobody is tracking any more —
- * it will not appear in the list, the picker, or diagnostics, so nothing will ever remind the
- * user it is there. Asked rather than assumed, because removing an entry from a personal list
- * is not the same as losing access to the instance, and re-entering a Business Manager
- * password is a genuine nuisance.
+ * A credential outliving the entry it belongs to is a secret nothing will ever surface again —
+ * it will not appear in the list, the picker, or diagnostics. Asked rather than assumed,
+ * because removing an entry from a personal list is not the same as losing access to the
+ * instance, and re-entering a Business Manager password is a genuine nuisance.
  */
 async function offerToForgetPassword(
-  sandbox: { hostname: string; username?: string },
+  sandbox: Sandbox,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
 ): Promise<void> {

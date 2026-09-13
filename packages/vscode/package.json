@@ -6,14 +6,6 @@
   "license": "MIT",
   "publisher": "piyushkanungo",
   "private": true,
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher.git"
-  },
-  "bugs": {
-    "url": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher/issues"
-  },
-  "homepage": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher#readme",
   "engines": {
     "vscode": "^1.75.0"
   },
@@ -125,7 +117,7 @@
   "scripts": {
     "build": "node esbuild.js",
     "watch": "node esbuild.js --watch",
-    "package": "npm run build -- --production && npx --yes @vscode/vsce package --no-dependencies"
+    "package": "npm run build -- --production && npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository"
   },
   "devDependencies": {
     "@types/vscode": "^1.75.0",
@@ -133,5 +125,6 @@
   },
   "dependencies": {
     "@dw-json-manager/core": "0.1.0"
-  }
+  },
+  "qna": "marketplace"
 }

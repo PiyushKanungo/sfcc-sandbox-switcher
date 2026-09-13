@@ -231,3 +231,86 @@ describe('the title-bar key', () => {
     expect(secrets.secrets.get(account('abcd-001'))).toBe('rotated');
   });
 });
+
+describe('removing behaves the same from either route', () => {
+  // These two had drifted: the palette route removed an entry without confirming at all while
+  // the row route asked first, and only the row route was covered. The untested one was the
+  // one a stranger reaches first, so the tests now hold both to the same behaviour.
+
+  it('the palette route confirms before removing', async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8');
+
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('qa')),
+    );
+    responses.warningMessage.push(undefined); // confirmation declined
+
+    await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).toBe(before);
+    expect(secrets.secrets.size).toBe(0);
+  });
+
+  it('the palette route removes once confirmed', async () => {
+    const dir = makeWorkspace();
+    activateExtension();
+
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('qa')),
+    );
+    responses.warningMessage.push('Remove');
+
+    await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
+
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string }>;
+    };
+    expect(list.sandboxes.map((entry) => entry.id)).toEqual(['dev']);
+  });
+
+  it('the palette route also offers to forget the stored password', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(account('abcd-002'), 'qa-password');
+
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('qa')),
+    );
+    responses.warningMessage.push('Remove');
+    responses.informationMessage.push('Forget it');
+
+    await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
+
+    expect(secrets.secrets.has(account('abcd-002'))).toBe(false);
+  });
+
+  it('keeps the password when the offer is declined', async () => {
+    makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(account('abcd-002'), 'qa-password');
+
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('qa')),
+    );
+    responses.warningMessage.push('Remove');
+    responses.informationMessage.push('Keep it');
+
+    await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
+
+    expect(secrets.secrets.get(account('abcd-002'))).toBe('qa-password');
+  });
+
+  it('says so when the list is empty', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-empty-'));
+    temporaryDirectories.push(dir);
+    fs.writeFileSync(path.join(dir, 'dw.json'), DW_JSON);
+    setWorkspaceFolder(dir);
+    activateExtension();
+
+    await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
+
+    expect(shown.information.join(' ')).toContain('no sandboxes to remove');
+  });
+});

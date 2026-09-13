@@ -28,6 +28,14 @@ It is deliberately not offered merely because nothing is stored: a fresh install
 whose `dw.json` already works has nothing stored either, and asking there would be demanding a
 password nobody needs.
 
+**Removing a sandbox now confirms whichever way you do it.** The command palette route
+removed an entry with no confirmation at all while the row's route asked first — two answers
+to the same question, and the one without a safeguard was the one a newcomer finds first. Both
+now go through the same code, confirm the same way, and offer to forget the stored password.
+
+**Settings are documented**, and the page no longer links to a repository you cannot open.
+Problems are best reported through the Q & A tab, ideally with the output of Show Diagnostics.
+
 The confirmation names the accounts affected and counts only passwords that actually exist,
 rather than the size of your sandbox list.
 

@@ -14,12 +14,11 @@ import {
   type Sandbox,
   businessManagerUrl,
   credentialAccount,
-  removeSandbox,
   sandboxLabel,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
-import { listFileFor } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
+import { removeSandboxEntry } from './remove-sandbox';
 import type { Session } from './session';
 import { offerToReplaceActivePassword } from './update-password';
 
@@ -80,59 +79,6 @@ async function forgetPassword(
   return false;
 }
 
-async function removeFromList(
-  sandbox: Sandbox,
-  session: Session & { kind: 'ready' },
-  secrets: SecretStorageCredentialStore,
-): Promise<boolean> {
-  // Modal, because a list entry is the only record of a sandbox that is not written down
-  // anywhere else, and the row it was invoked from is no longer on screen to confirm against.
-  const confirmed = await vscode.window.showWarningMessage(
-    `Remove "${sandboxLabel(sandbox)}" from your list?`,
-    {
-      modal: true,
-      detail: 'This removes the entry only. The instance itself is untouched.',
-    },
-    'Remove',
-  );
-  if (confirmed !== 'Remove') {
-    return false;
-  }
-
-  const file = listFileFor(sandbox, session);
-  try {
-    if (!removeSandbox(file, sandbox.id)) {
-      void vscode.window.showWarningMessage(
-        `"${sandbox.id}" was not found in its list file. It may have been edited elsewhere.`,
-      );
-      return false;
-    }
-  } catch (error) {
-    void vscode.window.showErrorMessage(`Could not remove sandbox: ${(error as Error).message}`);
-    return false;
-  }
-
-  vscode.window.setStatusBarMessage(`$(check) Removed ${sandboxLabel(sandbox)}`, 4000);
-
-  // A credential outliving its entry is a secret nothing will ever remind anyone about.
-  const username = usernameFor(sandbox, session);
-  if (username !== undefined) {
-    const account = credentialAccount(username, sandbox.hostname);
-    if ((await secrets.get(account)) !== undefined) {
-      const choice = await vscode.window.showInformationMessage(
-        'A stored password for that instance is still in your keychain.',
-        'Forget it',
-        'Keep it',
-      );
-      if (choice === 'Forget it') {
-        await secrets.delete(account);
-      }
-    }
-  }
-
-  return true;
-}
-
 /**
  * Show the actions for one sandbox.
  *
@@ -157,7 +103,7 @@ export async function showSandboxActions(
     {
       label: '$(trash) Remove from list',
       detail: 'Removes the entry only — the instance is untouched',
-      run: () => removeFromList(sandbox, session, secrets),
+      run: () => removeSandboxEntry(sandbox, session, secrets),
     },
   ];
 

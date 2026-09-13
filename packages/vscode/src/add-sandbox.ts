@@ -13,35 +13,17 @@ import { type Session, configuredUserListPath } from './session';
 /** On-demand hosts carry a sensible default short name in their first label. */
 const ON_DEMAND_PREFIX = /^([a-z0-9]+-[0-9]+)\./;
 
-/** Values already known, so the user is not asked for them again. */
-export interface AddSandboxSeed {
-  hostname?: string;
-  username?: string;
-}
-
-/**
- * Collect the details for a new sandbox and save it to the chosen list.
- *
- * A seed lets the caller skip what it already knows — after switching to a typed address,
- * asking for that address again would be asking the user to repeat themselves.
- */
-export async function runAddSandbox(
-  session: Session & { kind: 'ready' },
-  seed: AddSandboxSeed = {},
-): Promise<void> {
+/** Collect the details for a new sandbox and save it to the chosen list. */
+export async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
   // Spelled out rather than "1/6", which reads as though it were counting sandboxes rather
-  // than questions. The total counts what will actually be asked, so a flow seeded with an
-  // address from the picker says "of 5" instead of opening at step 2 of 6.
-  const total = seed.hostname === undefined ? 6 : 5;
+  // than questions.
   let step = 0;
   const stepTitle = (name: string): string => {
     step += 1;
-    return `Add sandbox — ${name}  ·  step ${step} of ${total}`;
+    return `Add sandbox — ${name}  ·  step ${step} of 6`;
   };
 
-  const hostnameInput =
-    seed.hostname ??
-    (await vscode.window.showInputBox({
+  const hostnameInput = await vscode.window.showInputBox({
     title: stepTitle('address'),
     prompt:
       'The sandbox address, e.g. "dev-example.demandware.net". ' +
@@ -59,7 +41,7 @@ export async function runAddSandbox(
         return (error as Error).message;
       }
     },
-    }));
+  });
   if (hostnameInput === undefined) {
     return;
   }
@@ -94,12 +76,10 @@ export async function runAddSandbox(
     return;
   }
 
-  const suggestedUsername =
-    seed.username ?? (typeof session.dwJson.username === 'string' ? session.dwJson.username : '');
   const username = await vscode.window.showInputBox({
     title: stepTitle('username (optional)'),
     prompt: 'Business Manager username. Press Enter to keep the suggestion.',
-    value: suggestedUsername,
+    value: typeof session.dwJson.username === 'string' ? session.dwJson.username : '',
   });
   if (username === undefined) {
     return;

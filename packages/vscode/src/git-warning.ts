@@ -46,7 +46,7 @@ export function warnAboutExposure(session: Session, warnedAbout: Set<string>): v
 }
 
 /** Append a `dw.json` rule to the repository's .gitignore, creating the file if needed. */
-export async function appendToGitignore(repositoryRoot: string): Promise<void> {
+async function appendToGitignore(repositoryRoot: string): Promise<void> {
   if (repositoryRoot === '') {
     return;
   }
