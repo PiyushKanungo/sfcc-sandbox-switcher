@@ -72,6 +72,25 @@ function redactPath(filePath: string): string {
   return normalized.startsWith(home) ? `~/…/${name}` : `…/${name}`;
 }
 
+/**
+ * Redact every path that appears *inside* a message written elsewhere.
+ *
+ * The report builds most of its own lines and redacts those by construction, but two kinds of
+ * text arrive pre-formatted: the parse failure from `parseDwJson` and each entry in
+ * `session.problems`, both of which lead with the absolute path of the offending file. Passing
+ * those through untouched published the developer's username and their project folder — which
+ * in this domain is routinely the client's name — under a line promising the report was safe
+ * to paste publicly. A safety claim that is only usually true is worse than no claim.
+ *
+ * Matches both separators and both roots (`C:\…`, `/…`), since the message is produced by the
+ * core package on whatever platform the developer is on.
+ */
+function redactPathsIn(message: string): string {
+  return message.replace(/(?:[A-Za-z]:)?(?:[\\/][^\s:*?"<>|]+){2,}/g, (match) =>
+    redactPath(match),
+  );
+}
+
 /** Describe one sandbox without revealing which instance it is. */
 function describeSandbox(sandbox: Sandbox, active: boolean): string {
   const flags = [
@@ -131,7 +150,7 @@ export async function buildReport(
     case 'unreadable':
       add('Status', 'dw.json could not be parsed');
       add('File', redactPath(session.file));
-      add('Problem', session.message);
+      add('Problem', redactPathsIn(session.message));
       return lines.join('\n');
 
     case 'ready':
@@ -193,7 +212,7 @@ export async function buildReport(
     lines.push('');
     lines.push(`Problems    ${session.problems.length}`);
     for (const problem of session.problems) {
-      lines.push(`  - ${problem}`);
+      lines.push(`  - ${redactPathsIn(problem)}`);
     }
   }
 

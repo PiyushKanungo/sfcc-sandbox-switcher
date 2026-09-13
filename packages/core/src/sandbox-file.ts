@@ -8,7 +8,14 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { applyEdits, modify, type FormattingOptions } from 'jsonc-parser';
+import {
+  applyEdits,
+  findNodeAtLocation,
+  modify,
+  parseTree,
+  type FormattingOptions,
+  type Node,
+} from 'jsonc-parser';
 import { parseDwJson } from './dwjson';
 import { normalizeHostname } from './hostname';
 
@@ -24,6 +31,14 @@ export interface SandboxInput {
 
 const EMPTY_LIST = '{\n  "sandboxes": []\n}\n';
 
+/**
+ * Formatting for an edit to a sandbox list.
+ *
+ * `keepLines` matters more here than it does in `dw.json`: this file is typically committed
+ * and shared, so reflowing entries nobody touched turns "add one sandbox" into a diff across
+ * the whole list. It was missing, and the test named "preserves a teammate's comments and
+ * formatting" asserted only the comment — so the reflow went unnoticed.
+ */
 function detectFormatting(text: string): FormattingOptions {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   for (const line of text.split(/\r?\n/)) {
@@ -31,11 +46,11 @@ function detectFormatting(text: string): FormattingOptions {
     if (match) {
       const whitespace = match[1] as string;
       return whitespace.startsWith('\t')
-        ? { tabSize: 4, insertSpaces: false, eol }
-        : { tabSize: whitespace.length, insertSpaces: true, eol };
+        ? { tabSize: 4, insertSpaces: false, eol, keepLines: true }
+        : { tabSize: whitespace.length, insertSpaces: true, eol, keepLines: true };
     }
   }
-  return { tabSize: 2, insertSpaces: true, eol };
+  return { tabSize: 2, insertSpaces: true, eol, keepLines: true };
 }
 
 /** Read a list file, or the text of an empty list when it does not exist yet. */
@@ -60,6 +75,78 @@ function writeListText(file: string, text: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // UTF-8 without a BOM, for the same reason as dw.json (PRD §7).
   fs.writeFileSync(file, text, 'utf8');
+}
+
+/**
+ * Append an entry to the `sandboxes` array without reformatting the entries already there.
+ *
+ * Same trap as `dw.json`: `modify()` is precise when it replaces a value, but its formatting
+ * range for an *insert* covers the element before it, so adding one sandbox rewrote a
+ * teammate's compact `{ "id": "dev", … }` across five lines. `keepLines` does not prevent it.
+ * On a file that is usually committed, that turns a one-line change into a whole-file diff.
+ *
+ * @returns the new text, or undefined when there is no array to append to — the caller has a
+ *   better error for that than anything this could raise.
+ */
+function appendEntryText(text: string, value: Record<string, unknown>): string | undefined {
+  const root = parseTree(text);
+  const array = root === undefined ? undefined : findNodeAtLocation(root, ['sandboxes']);
+  if (array?.type !== 'array') {
+    return undefined;
+  }
+
+  const formatting = detectFormatting(text);
+  const eol = formatting.eol ?? '\n';
+  const tabSize = formatting.tabSize ?? 2;
+  const spaces = formatting.insertSpaces === true;
+  const unit = spaces ? ' '.repeat(tabSize) : '\t';
+  const children: Node[] = array.children ?? [];
+
+  /**
+   * The entry on one line, spaced the way a hand-written one-liner is.
+   *
+   * `JSON.stringify` alone would produce `{"id":"qa",…}`, which is correct but visibly not
+   * what the line above it looks like.
+   */
+  const compact = (entry: Record<string, unknown>): string =>
+    `{ ${Object.entries(entry)
+      .map(([key, item]) => `${JSON.stringify(key)}: ${JSON.stringify(item)}`)
+      .join(', ')} }`;
+
+  /** The entry across several lines, indented to sit where its neighbours sit. */
+  const expanded = (indent: string): string =>
+    JSON.stringify(value, undefined, spaces ? tabSize : '\t')
+      .split('\n')
+      .join(eol + indent);
+
+  if (children.length === 0) {
+    const open = text.indexOf('[', array.offset);
+    const close = text.indexOf(']', open);
+    const outer = /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', array.offset) + 1))?.[0] ?? '';
+    const indent = `${outer}${unit}`;
+
+    // An array written as `[]` gains its first entry on its own line, which is what every
+    // list looks like once it holds something.
+    return `${text.slice(0, open + 1)}${eol}${indent}${expanded(
+      indent,
+    )}${eol}${outer}${text.slice(close)}`;
+  }
+
+  const last = children[children.length - 1] as Node;
+  const end = last.offset + last.length;
+  const lineStart = text.lastIndexOf('\n', last.offset) + 1;
+  const indent = /^[ \t]*/.exec(text.slice(lineStart, last.offset))?.[0] ?? '';
+
+  // Match the neighbours in both respects, separately: whether entries live on their own
+  // lines, and whether an entry is written compactly. A team that keeps one sandbox per line
+  // gets another one-liner, rather than a five-line block wedged in among them.
+  const arrayIsInline = !text.slice(array.offset, end).includes('\n');
+  const lastIsCompact = !text.slice(last.offset, end).includes('\n');
+  const rendered = lastIsCompact ? compact(value) : expanded(indent);
+
+  return arrayIsInline
+    ? `${text.slice(0, end)}, ${rendered}${text.slice(end)}`
+    : `${text.slice(0, end)},${eol}${indent}${rendered}${text.slice(end)}`;
 }
 
 /**
@@ -94,6 +181,14 @@ export function addSandbox(file: string, entry: SandboxInput): void {
     value['protected'] = true;
   }
 
+  const appended = appendEntryText(text, value);
+  if (appended !== undefined) {
+    writeListText(file, appended);
+    return;
+  }
+
+  // No usable array — a fresh file, or one whose `sandboxes` is the wrong shape. `modify()`
+  // builds the structure, and there is nothing already formatted to disturb.
   const formattingOptions = detectFormatting(text);
   const edits = modify(text, ['sandboxes', entries.length], value, { formattingOptions });
   writeListText(file, applyEdits(text, edits));

@@ -116,7 +116,54 @@ describe('addSandbox', () => {
     const contents = fs.readFileSync(file, 'utf8');
     expect(contents).toContain('// Shared team sandboxes. Ask before changing.');
     expect(contents).toContain('\t"sandboxes"');
+
+    // The claim in this test's name, actually asserted: the entry nobody touched is still
+    // byte-for-byte what it was. Checking only the comment let a reflow through that turned
+    // "add one sandbox" into a diff across every line of a committed file.
+    expect(contents).toContain(
+      '\t\t{ "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" },',
+    );
+    // And the new entry matches its neighbours rather than arriving in another style.
+    expect(contents).toContain(
+      '\t\t{ "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }',
+    );
     expect(loadSandboxListFile(file, 'project').sandboxes.map((s) => s.id)).toEqual(['dev', 'qa']);
+  });
+
+  it('keeps an expanded list expanded', () => {
+    const file = listPath();
+    const original = [
+      '{',
+      '  "sandboxes": [',
+      '    {',
+      '      "id": "dev",',
+      '      "hostname": "abcd-001.dx.commercecloud.salesforce.com"',
+      '    }',
+      '  ]',
+      '}',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, original, 'utf8');
+
+    addSandbox(file, { id: 'qa', hostname: 'abcd-002' });
+
+    const contents = fs.readFileSync(file, 'utf8');
+    // Everything up to the entry that was there stays exactly as written.
+    expect(contents.startsWith(original.slice(0, original.indexOf('\n  ]')))).toBe(true);
+    expect(loadSandboxListFile(file, 'project').sandboxes.map((s) => s.id)).toEqual(['dev', 'qa']);
+  });
+
+  it('preserves CRLF in a list file', () => {
+    const file = listPath();
+    fs.writeFileSync(
+      file,
+      '{\r\n  "sandboxes": [\r\n    { "id": "dev", "hostname": "abcd-001" }\r\n  ]\r\n}\r\n',
+      'utf8',
+    );
+
+    addSandbox(file, { id: 'qa', hostname: 'abcd-002' });
+
+    expect(fs.readFileSync(file, 'utf8')).not.toMatch(/[^\r]\n/);
   });
 
   it('writes no byte-order mark', () => {

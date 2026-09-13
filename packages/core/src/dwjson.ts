@@ -16,10 +16,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   applyEdits,
+  findNodeAtLocation,
   modify,
   parse,
+  parseTree,
   printParseErrorCode,
   type FormattingOptions,
+  type Node,
   type ParseError,
 } from 'jsonc-parser';
 
@@ -188,7 +191,51 @@ export function parseDwJson(text: string, filePath = 'dw.json'): DwJson {
     throw new Error(`${filePath} must contain a JSON object.`);
   }
 
+  const duplicate = duplicateKeyIn(text);
+  if (duplicate !== undefined) {
+    throw new Error(
+      `${filePath} has more than one ${JSON.stringify(duplicate)} entry. ` +
+        'Delete the duplicates and try again.',
+    );
+  }
+
   return parsed as DwJson;
+}
+
+/**
+ * Find a top-level key that appears more than once.
+ *
+ * JSON allows this and readers disagree about what it means. `parse()` keeps the *last*
+ * occurrence, matching `JSON.parse` and therefore Prophet; `modify()` edits the *first*. So a
+ * file with two `hostname` keys let the status bar report one instance while uploads went to
+ * another — a silent wrong-sandbox deploy, which is the single failure this product exists to
+ * prevent, arriving through the one door nothing was watching.
+ *
+ * Refusing the file is the right answer rather than picking a side: the ambiguity is in the
+ * file, and no behaviour we choose is what every reader will do with it.
+ *
+ * Only the key name is reported, never a value — a key is structure, a value may be a
+ * password (R13).
+ */
+function duplicateKeyIn(text: string): string | undefined {
+  const root = parseTree(text);
+  if (root?.type !== 'object') {
+    return undefined;
+  }
+
+  const seen = new Set<string>();
+  for (const property of root.children ?? []) {
+    const key = property.children?.[0]?.value as unknown;
+    if (typeof key !== 'string') {
+      continue;
+    }
+    if (seen.has(key)) {
+      return key;
+    }
+    seen.add(key);
+  }
+
+  return undefined;
 }
 
 /** Read and parse a `dw.json`, capturing the formatting details needed to write it back unchanged. */
@@ -213,6 +260,62 @@ const PATCH_KEYS: ReadonlyArray<[keyof DwJsonPatch, string]> = [
   ['username', 'username'],
   ['password', 'password'],
 ];
+
+/**
+ * Add a top-level property without letting the formatter touch its neighbours.
+ *
+ * `modify()` is precise when it *replaces* a value, but when it inserts one its formatting
+ * range covers the property before it — so adding `code-version` to a file whose last key is
+ * `"cartridge": ["app_storefront", "int_vendor"]` exploded that array across three lines.
+ * `keepLines` does not prevent it. That is the common Prophet layout, and switching to a
+ * sandbox that declares a code version is the ordinary operation, so the headline promise —
+ * only connection fields change, every other byte survives — was breaking on a routine switch.
+ *
+ * Splicing the text ourselves keeps the blast radius to the characters we add. The new
+ * property copies the indentation of the line the last one starts on rather than the file's
+ * detected indent, so it matches its actual surroundings even in a file that is inconsistent.
+ */
+function insertConnectionKey(
+  text: string,
+  key: string,
+  value: string,
+  eol: '\n' | '\r\n',
+  indent: { insertSpaces: boolean; tabSize: number },
+): string {
+  const root = parseTree(text);
+  if (root?.type !== 'object') {
+    // Also the guard the exported entry point lacked: without it a non-object root reached
+    // jsonc-parser and came back as "Can not add index to parent of type array".
+    throw new Error('dw.json must contain a JSON object.');
+  }
+
+  const property = `${JSON.stringify(key)}: ${JSON.stringify(value)}`;
+  const children: Node[] = root.children ?? [];
+
+  if (children.length === 0) {
+    const open = text.indexOf('{', root.offset);
+    const close = text.indexOf('}', open);
+    const indentText = indent.insertSpaces ? ' '.repeat(indent.tabSize) : '\t';
+    const onOneLine = !text.slice(open, close).includes('\n');
+
+    return onOneLine
+      ? `${text.slice(0, open + 1)}${property}${text.slice(close)}`
+      : `${text.slice(0, open + 1)}${eol}${indentText}${property}${eol}${text.slice(close)}`;
+  }
+
+  const last = children[children.length - 1] as Node;
+  const end = last.offset + last.length;
+
+  // A file written on one line stays on one line; anything else gets its own.
+  if (!text.slice(root.offset, end).includes('\n')) {
+    return `${text.slice(0, end)}, ${property}${text.slice(end)}`;
+  }
+
+  const lineStart = text.lastIndexOf('\n', last.offset) + 1;
+  const indentText = /^[ \t]*/.exec(text.slice(lineStart, last.offset))?.[0] ?? '';
+
+  return `${text.slice(0, end)},${eol}${indentText}${property}${text.slice(end)}`;
+}
 
 /**
  * Apply a connection patch to `dw.json` text (R8).
@@ -242,8 +345,15 @@ export function patchDwJson(
     if (value === undefined) {
       continue;
     }
-    const edits = modify(result, [key], value, { formattingOptions });
-    result = applyEdits(result, edits);
+
+    // Replacing is what `modify()` does well; inserting is what it reformats around.
+    const root = parseTree(result);
+    const present = root !== undefined && findNodeAtLocation(root, [key]) !== undefined;
+    if (present) {
+      result = applyEdits(result, modify(result, [key], value, { formattingOptions }));
+    } else {
+      result = insertConnectionKey(result, key, value, eol, indent);
+    }
   }
 
   return result;

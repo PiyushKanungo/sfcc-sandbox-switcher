@@ -17,6 +17,7 @@ export default tseslint.config(
       '**/*.vsix',
       'packages/vscode/esbuild.js',
       'jest.config.cjs',
+      'test/isolate-home.cjs',
       'eslint.config.mjs',
     ],
   },

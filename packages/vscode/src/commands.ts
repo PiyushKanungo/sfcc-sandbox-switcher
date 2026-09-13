@@ -138,10 +138,34 @@ async function runClearCredential(context: CommandContext): Promise<void> {
  * registered — which appears in the palette and does nothing — cannot ship.
  */
 export function registerCommands(context: CommandContext): vscode.Disposable[] {
-  return [
-    vscode.commands.registerCommand('sfccSandboxSwitcher.switch', () => runSwitch(context)),
+  /**
+   * Register one command with an error boundary.
+   *
+   * Without this, anything that throws inside a handler surfaces as VS Code's own "Running
+   * the contributed command … failed", which names no cause and offers no remedy. That
+   * matters most in the worst case rather than the common one: on a machine where `dw.json`
+   * is read-only — a locked checkout, or a DLP agent holding the file — a password update
+   * writes the new secret to the keychain and *then* patches `dw.json`. The patch throws, the
+   * summary never runs, and the developer is left with a keychain and a file that disagree,
+   * behind a message that explains none of it. Saying what failed is the difference between a
+   * puzzling extension and a diagnosable one.
+   */
+  const command = (id: string, run: () => Promise<void> | void): vscode.Disposable =>
+    vscode.commands.registerCommand(id, async () => {
+      try {
+        await run();
+      } catch (error) {
+        // Safe to show: these messages describe the operation, never the values it handled.
+        void vscode.window.showErrorMessage(
+          `SFCC Sandbox Switcher: ${(error as Error).message || 'something went wrong.'}`,
+        );
+      }
+    });
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.addSandbox', async () => {
+  return [
+    command('sfccSandboxSwitcher.switch', () => runSwitch(context)),
+
+    command('sfccSandboxSwitcher.addSandbox', async () => {
       const ready = context.requireReady();
       if (ready !== undefined) {
         await runAddSandbox(ready);
@@ -149,36 +173,36 @@ export function registerCommands(context: CommandContext): vscode.Disposable[] {
       }
     }),
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.editSandbox', async () => {
+    command('sfccSandboxSwitcher.editSandbox', async () => {
       const ready = context.requireReady();
       if (ready !== undefined && (await editSandbox(ready))) {
         context.refresh();
       }
     }),
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.removeSandbox', async () => {
+    command('sfccSandboxSwitcher.removeSandbox', async () => {
       const ready = context.requireReady();
       if (ready !== undefined && (await runRemoveSandbox(ready, context.secrets))) {
         context.refresh();
       }
     }),
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.openBusinessManager', () =>
+    command('sfccSandboxSwitcher.openBusinessManager', () =>
       runOpenBusinessManager(context),
     ),
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.updatePassword', async () => {
+    command('sfccSandboxSwitcher.updatePassword', async () => {
       const ready = context.requireReady();
       if (ready !== undefined && (await handlePasswordChange(ready, context.secrets))) {
         context.refresh();
       }
     }),
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.clearCredential', () =>
+    command('sfccSandboxSwitcher.clearCredential', () =>
       runClearCredential(context),
     ),
 
-    vscode.commands.registerCommand('sfccSandboxSwitcher.showDiagnostics', async () => {
+    command('sfccSandboxSwitcher.showDiagnostics', async () => {
       context.refresh();
       await showDiagnostics(
         context.diagnosticsChannel,

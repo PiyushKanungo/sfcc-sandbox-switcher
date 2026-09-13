@@ -259,3 +259,32 @@ describe('abandoning a password update', () => {
     expect(snapshot(dir, secrets)).toBe(before);
   });
 });
+
+describe('a command that throws says what went wrong', () => {
+  it('reports the failure instead of VS Code\u2019s generic command error', async () => {
+    // The realistic cause is a dw.json that cannot be written: a locked checkout, or a DLP
+    // agent holding the file. Without a boundary the developer gets "Running the contributed
+    // command ... failed", which names neither the operation nor the cause.
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(ACCOUNT_DEV, 'original-password');
+
+    // Readable, so the session is ready and the flow runs; not writable, so the patch at the
+    // end of it fails — which is the shape of the real problem.
+    const dwJson = path.join(dir, 'dw.json');
+    fs.chmodSync(dwJson, 0o444);
+
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Update password')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.inputBox.push('rotated');
+
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(mock.shown.errors.join(' ')).toContain('SFCC Sandbox Switcher');
+    // And the password itself is never part of that explanation.
+    expect(mock.shown.errors.join(' ')).not.toContain('rotated');
+    fs.chmodSync(dwJson, 0o644);
+  });
+});

@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.6.1
+
+**A mis-pasted password could end up in `dw.json` as the hostname.** The picker accepts free
+text so you can switch to an address you have not saved, and the only check on that text was
+that it contained a dot. A password with a dot in it passed, was offered as a sandbox, and one
+Enter later was written to the file we tell you to keep out of version control. It now has to
+look like a hostname.
+
+**`dw.json` is genuinely left alone now when a key has to be added.** Adding `code-version` to
+a file whose last key was `"cartridge": ["app_storefront", "int_vendor"]` reflowed that array
+across three lines. That is the common Prophet layout, and switching to a sandbox that declares
+a code version is the ordinary operation — so the promise this extension leads with was
+breaking on a routine switch. The same fix went into `sandboxes.json`, where adding one sandbox
+had been rewriting entries your teammates wrote.
+
+**A `dw.json` with the same key twice is refused instead of guessed at.** Readers disagree
+about what it means: the last value wins when the file is read, the first when it is edited. So
+the indicator could show one instance while uploads went to another — a silent wrong-sandbox
+deploy, which is the failure this extension exists to prevent.
+
+**Forgetting one sandbox's password no longer prompts about a different one.** Clearing a
+credential offers to replace the active instance's password, but it was offering that whenever
+the active instance had none stored — including when the password you just cleared belonged to
+somewhere else entirely. It now offers only when the credential removed was that instance's.
+
+**The explanation on that prompt is actually visible.** It lived in a field VS Code renders
+only on modal dialogs, so the notification showed two buttons and no reason to prefer either.
+
+**Diagnostics no longer prints the path it promised to redact.** The report redacted every
+path it formatted itself, but passed through the ones embedded in parser and sandbox-list
+errors — which lead with the absolute path of the file, and a project folder is routinely a
+client's name. The report says it is safe to paste publicly; now it is.
+
+**A command that fails says what failed.** Errors escaping a command handler surfaced as VS
+Code's own "Running the contributed command … failed", which names no cause. On a machine where
+`dw.json` cannot be written, a password update would store the new secret and then fail to
+update the file, leaving the two disagreeing behind a message that explained none of it.
+
 ## 0.6.0
 
 **The sandbox you are on sits at the top of the picker.** Every row carries actions that apply

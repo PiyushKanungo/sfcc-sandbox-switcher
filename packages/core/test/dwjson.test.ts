@@ -253,3 +253,110 @@ describe('parse errors', () => {
     );
   });
 });
+
+describe('adding a key that was not there (A1, A2, R8)', () => {
+  // The byte-identical guarantee used to be asserted only where a key already existed, which
+  // is the path that cannot break: `modify()` is precise when it replaces a value. When it
+  // *inserts* one its formatting range covers the property before it, so the neighbour got
+  // reflowed. `cartridge` last with no `code-version` is the ordinary Prophet layout, and
+  // switching to a sandbox that declares a code version is the ordinary operation.
+  const withInlineArrayLast = [
+    '{',
+    '  "hostname": "abcd-001.dx.commercecloud.salesforce.com",',
+    '  "username": "first.last@example.com",',
+    '  "password": "pw",',
+    '  "cartridge": ["app_storefront", "int_vendor"]',
+    '}',
+    '',
+  ].join('\n');
+
+  it('leaves the preceding key exactly as it was', () => {
+    const after = patchDwJson(withInlineArrayLast, { codeVersion: 'version1' });
+
+    expect(after).toContain('"cartridge": ["app_storefront", "int_vendor"],');
+    // Everything before the insertion point is byte-identical.
+    const insertedAt = after.indexOf('"code-version"');
+    expect(after.slice(0, insertedAt)).toBe(
+      withInlineArrayLast.slice(0, withInlineArrayLast.lastIndexOf('}')).replace(
+        '"int_vendor"]\n',
+        '"int_vendor"],\n  ',
+      ),
+    );
+    expect(JSON.parse(after)['code-version']).toBe('version1');
+  });
+
+  it('does not disturb an inline object either', () => {
+    const withP12 = '{\n\t"hostname": "abcd-001.dx.commercecloud.salesforce.com",\n\t"p12": {"file": "x.p12"}\n}\n';
+    const after = patchDwJson(withP12, { codeVersion: 'version1' });
+
+    expect(after).toContain('"p12": {"file": "x.p12"},');
+    // Tabs and the trailing newline survive.
+    expect(after).toContain('\n\t"code-version": "version1"\n}\n');
+  });
+
+  it('keeps a single-line file on one line when inserting', () => {
+    const oneLine = '{"hostname": "abcd-001.dx.commercecloud.salesforce.com", "username": "u"}';
+    const after = patchDwJson(oneLine, { codeVersion: 'version1' });
+
+    expect(after.split('\n')).toHaveLength(1);
+    expect(JSON.parse(after)['code-version']).toBe('version1');
+  });
+
+  it('preserves CRLF when inserting', () => {
+    const crlf = '{\r\n  "hostname": "abcd-001.dx.commercecloud.salesforce.com"\r\n}\r\n';
+    const after = patchDwJson(crlf, { codeVersion: 'version1' });
+
+    expect(after).not.toMatch(/[^\r]\n/);
+    expect(JSON.parse(after)['code-version']).toBe('version1');
+  });
+
+  it('fills an empty object', () => {
+    expect(JSON.parse(patchDwJson('{}', { codeVersion: 'version1' }))['code-version']).toBe(
+      'version1',
+    );
+  });
+
+  it('refuses a root that is not an object rather than leaking a parser message', () => {
+    // The exported entry point had no guard, so callers got "Can not add index to parent of
+    // type array" with no file name and no hint about what was wrong.
+    expect(() => patchDwJson('[]', { hostname: 'abcd-001.dx.commercecloud.salesforce.com' })).toThrow(
+      'must contain a JSON object',
+    );
+  });
+});
+
+describe('a file with duplicate keys is refused, not guessed at', () => {
+  // `parse()` keeps the last occurrence (as JSON.parse and therefore Prophet do) while
+  // `modify()` edits the first, so the status bar reported one instance while uploads went to
+  // another. Silently picking a side is worse than saying the file is ambiguous.
+  const duplicated = [
+    '{',
+    '  "hostname": "abcd-001.dx.commercecloud.salesforce.com",',
+    '  "username": "first.last@example.com",',
+    '  "hostname": "abcd-002.dx.commercecloud.salesforce.com"',
+    '}',
+    '',
+  ].join('\n');
+
+  it('refuses to parse it', () => {
+    expect(() => parseDwJson(duplicated, 'dw.json')).toThrow('more than one "hostname" entry');
+  });
+
+  it('names the key but never a value', () => {
+    const withSecret = '{\n  "password": "SUPERSECRET-CANARY-9931",\n  "password": "other"\n}\n';
+    try {
+      parseDwJson(withSecret, 'dw.json');
+      throw new Error('expected a refusal');
+    } catch (error) {
+      expect((error as Error).message).toContain('"password"');
+      expect((error as Error).message).not.toContain('SUPERSECRET-CANARY-9931');
+      expect((error as Error).message).not.toContain('other');
+    }
+  });
+
+  it('accepts the same key inside different objects', () => {
+    // Only the top level is ambiguous for our purposes; a nested `file` key is ordinary.
+    const nested = '{\n  "p12": {"file": "a.p12"},\n  "self-signed": true\n}\n';
+    expect(() => parseDwJson(nested, 'dw.json')).not.toThrow();
+  });
+});

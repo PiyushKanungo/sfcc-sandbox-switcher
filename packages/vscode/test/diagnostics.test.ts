@@ -10,6 +10,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { parseDwJson } from '@dw-json-manager/core';
 import { buildReport, redactHostname, redactUsername } from '../src/diagnostics';
 import { SecretStorageCredentialStore } from '../src/secret-storage';
 import type { Session } from '../src/session';
@@ -110,6 +111,27 @@ describe('the report leaks nothing', () => {
     };
   }
 
+  it('redacts the paths inside sandbox list problems', async () => {
+    // Problems are formatted by the core loader and lead with the absolute path of the list
+    // file, so they arrive already carrying what the report promises to strip.
+    const dir = tempDir();
+    const store = new SecretStorageCredentialStore(new mock.TestSecretStorage() as never);
+    const listFile = path.join(dir, 'sandboxes.json');
+
+    const text = await buildReport(
+      {
+        ...(session(dir) as Extract<Session, { kind: 'ready' }>),
+        problems: [`${listFile}: "sandboxes" must be an array.`],
+      },
+      store,
+      '0.1.2',
+    );
+
+    expect(text).toContain('must be an array');
+    expect(text).not.toContain(dir);
+    expect(text).not.toContain(os.homedir());
+  });
+
   async function report(): Promise<string> {
     mock.resetMock();
     const store = new SecretStorageCredentialStore(new mock.TestSecretStorage() as never);
@@ -201,5 +223,31 @@ describe('the report handles every session state', () => {
       '0.1.2',
     );
     expect(text).toContain('could not be parsed');
+  });
+
+  it('redacts the path inside a real parse failure, not just the ones it formats itself', async () => {
+    // The message is built by the core parser, which leads with the absolute path. Feeding a
+    // hand-written string here is what hid the leak: nothing exercised the text the product
+    // actually produces, so the report published the developer's username and their project
+    // folder — routinely the client's name — under a line promising it was safe to paste.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-confidential-client-'));
+    const file = path.join(dir, 'dw.json');
+    fs.writeFileSync(file, '{ "hostname": }');
+
+    let message = '';
+    try {
+      parseDwJson(fs.readFileSync(file, 'utf8'), file);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    // The message really does carry the path, or this test proves nothing.
+    expect(message).toContain('confidential-client');
+
+    const text = await buildReport({ kind: 'unreadable', file, message }, store(), '0.1.2');
+
+    expect(text).toContain('could not be parsed');
+    expect(text).not.toContain('confidential-client');
+    expect(text).not.toContain(os.homedir());
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
