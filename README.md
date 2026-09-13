@@ -36,6 +36,10 @@ guardrail against that, which happens to also save the typing.
 - Requires confirmation before switching to instances flagged as protected.
 - Warns when `dw.json` is committable, and offers to add it to `.gitignore`.
 
+Your sandbox list is a plain JSON file you own. To start over, empty it to
+`{ "sandboxes": [] }` or delete it — stored passwords live in the OS keychain and are cleared
+separately, through **Update or Forget Passwords**.
+
 The [extension page](packages/vscode/README.md) covers all of it in detail: every command,
 every setting, and how storefronts are configured.
 

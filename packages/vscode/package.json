@@ -1,7 +1,7 @@
 {
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
-  "description": "See which SFCC sandbox you are pointed at, and switch instances without editing dw.json by hand.",
+  "description": "See which SFCC sandbox you are pointed at, switch instances without editing dw.json, and keep Business Manager passwords out of plaintext.",
   "version": "0.7.1",
   "license": "MIT",
   "publisher": "piyushkanungo",

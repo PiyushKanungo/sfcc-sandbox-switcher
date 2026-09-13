@@ -4,6 +4,11 @@
 
 Where a sandbox list is saved, and what that means for the repository you are in.
 
+**The docs say how to start over.** Your sandbox list is a plain file you own, so resetting it
+is a file operation — empty it to `{ "sandboxes": [] }` or delete it. Worth writing down because
+one detail is not guessable: emptying a list does not forget your stored passwords, which live
+in the OS keychain and outlive any list that mentioned them.
+
 **A project list offers to stay out of your source control.** A project list is meant to be
 committed — that is what it is for. But the first person on a team to try this is left with an
 untracked file in their changes until the team adopts it, which is a nuisance and an accidental

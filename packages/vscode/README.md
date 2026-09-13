@@ -15,6 +15,10 @@ until someone else notices broken code on a shared sandbox.
 This extension puts the active sandbox in your status bar and makes switching a two-click
 operation. It is a guardrail that happens to also save the typing.
 
+Around that it does the rest of the connection housekeeping: passwords in your OS keychain
+rather than a text file, Business Manager, logs and storefronts one click from any sandbox in
+your list, and a warning when `dw.json` is sitting somewhere it could be committed.
+
 ![Switching sandbox from the status bar](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo.gif)
 
 ## What you get
@@ -230,6 +234,25 @@ Enter it in whichever form you have. Business Manager lists aliases as bare host
 **Merchant Tools → SEO → Aliases**, so `dev-shop.example.com` is accepted and stored as
 `https://dev-shop.example.com` — the field shows you what it will save as you type. A scheme
 or a path you type yourself is kept exactly as entered.
+
+## Starting over
+
+Your sandbox list is a plain file you own, so resetting it is a file operation — nothing in the
+extension is hiding state somewhere else.
+
+- **Clear one list:** replace its contents with `{ "sandboxes": [] }`, or delete the file. Both
+  read as an empty list. `{}` on its own does not — the extension reports it as a file with no
+  `"sandboxes"` array, because an empty object is more often a mistake than an intention.
+- **Keep your sites, drop your sandboxes:** empty the `sandboxes` array and leave `sites` where
+  it is. They are independent.
+- **Which file:** the paths are shown on each row when you add a sandbox, and in **SFCC
+  Sandbox: Show Diagnostics**. Personal is `~/.dw-json-manager/sandboxes.json`; a project list
+  sits beside `dw.json`.
+
+Emptying a list does **not** forget your stored passwords. Those live in your OS keychain, keyed
+by `username@hostname`, and outlive any list that mentioned them — use **Update or Forget
+Passwords → Forget all stored passwords** to clear them, which asks for confirmation and tells
+you how many it found.
 
 ## Settings
 
