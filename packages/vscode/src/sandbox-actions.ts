@@ -14,6 +14,7 @@ import {
   type Sandbox,
   businessManagerUrl,
   credentialAccount,
+  isStorefrontUrl,
   logsUrl,
   sandboxLabel,
   storefrontUrl,
@@ -80,8 +81,8 @@ async function openStorefront(
   if (sites.length > 1) {
     const picked = await vscode.window.showQuickPick(
       sites.map((site) => ({
-        label: site.startsWith('http') ? site : site,
-        description: site.startsWith('http') ? 'alias' : 'site id',
+        label: site,
+        description: isStorefrontUrl(site) ? 'alias' : 'site id',
         site,
       })),
       { title: `${sandboxLabel(sandbox)} — which storefront?` },

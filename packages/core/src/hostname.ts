@@ -104,6 +104,17 @@ export function logsUrl(hostname: string): string {
 }
 
 /**
+ * Whether a configured storefront is a full URL rather than a site id.
+ *
+ * Exported so that anything describing a site to the user tests it the same way the URL
+ * builder does. Two spellings of this question drift: a looser one elsewhere would label
+ * something an alias that `storefrontUrl` then rejects.
+ */
+export function isStorefrontUrl(site: string): boolean {
+  return /^https?:\/\//i.test(site.trim());
+}
+
+/**
  * Storefront URL for one site on an instance.
  *
  * Unlike Business Manager and the logs, this cannot be derived from the hostname alone: an
@@ -127,7 +138,7 @@ export function storefrontUrl(hostname: string, site: string): string {
     throw new Error('A storefront needs a site id or a URL.');
   }
 
-  if (/^https?:\/\//i.test(trimmed)) {
+  if (isStorefrontUrl(trimmed)) {
     return trimmed;
   }
 

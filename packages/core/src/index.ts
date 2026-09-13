@@ -21,6 +21,7 @@ export {
 
 export {
   businessManagerUrl,
+  isStorefrontUrl,
   logsUrl,
   normalizeHostname,
   shortenHostname,
