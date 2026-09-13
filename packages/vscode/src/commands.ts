@@ -127,6 +127,7 @@ async function runClearCredential(context: CommandContext): Promise<void> {
     ready,
     context.secrets,
     `Removed the stored password for ${username}.`,
+    [ready.hostname],
   );
 }
 

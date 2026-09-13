@@ -28,6 +28,15 @@ const ON_DEMAND_HOST = /^([a-z0-9]+-[0-9]+)\.dx\.commercecloud\.salesforce\.com$
  *
  * @throws {Error} if the input is empty or cannot be read as a host.
  */
+/**
+ * A DNS hostname: dot-separated labels of letters, digits and inner dashes.
+ *
+ * Deliberately strict about what a *sandbox address* may look like rather than accepting
+ * everything DNS permits. Anything this rejects is something the user did not mean to type,
+ * and the cost of accepting it is writing it into `dw.json`.
+ */
+const HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\.?$/;
+
 export function normalizeHostname(input: string): string {
   const trimmed = input.trim();
   if (trimmed === '') {
@@ -57,7 +66,13 @@ export function normalizeHostname(input: string): string {
     return `${host}${ON_DEMAND_SUFFIX}`;
   }
 
-  if (!host.includes('.')) {
+  // Structure, not just "contains a dot". Without this the only test was `includes('.')`, so
+  // any string with a dot in it came back unchanged — and the picker offers free text as a
+  // switch target, so a password pasted into that box (`Summer2024.!`) normalised to itself,
+  // was offered as a host, and one Enter later was written into dw.json as the hostname. The
+  // R13 rules keep values out of *thrown* messages; nothing was guarding the value that gets
+  // returned and then persisted to a file we tell people not to commit.
+  if (!HOSTNAME.test(host)) {
     throw new Error('Expected a sandbox id like "abcd-001" or a hostname like "host.example.com".');
   }
 

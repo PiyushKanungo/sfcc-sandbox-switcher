@@ -106,6 +106,8 @@ export const shown = {
   outputChannel: [] as string[],
   /** Titles of input boxes shown, so tests can assert on step numbering. */
   inputBoxTitles: [] as string[],
+  /** Action-button labels offered with each information message, in order. */
+  informationActions: [] as string[][],
 };
 
 export function resetMock(): void {
@@ -120,6 +122,7 @@ export function resetMock(): void {
   responses.quickPickTitleButton.length = 0;
   responses.informationMessage.length = 0;
   shown.information.length = 0;
+  shown.informationActions.length = 0;
   shown.warnings.length = 0;
   shown.errors.length = 0;
   shown.statusMessages.length = 0;
@@ -321,6 +324,9 @@ export const window = {
     shown.information.push(message + detail);
 
     const actions = (hasOptions ? rest.slice(1) : rest) as string[];
+    // Button labels are user-visible text too, and a test asserting an offer was *not* made
+    // cannot fail unless they are recorded somewhere.
+    shown.informationActions.push(actions);
     // Only messages that offer actions can be answered; the rest are notifications.
     return actions.length === 0 ? undefined : responses.informationMessage.shift();
   },

@@ -195,6 +195,7 @@ async function forgetPassword(
     session,
     secrets,
     `Forgot the stored password for ${sandboxLabel(sandbox)}.`,
+    [sandbox.hostname],
   );
   return false;
 }

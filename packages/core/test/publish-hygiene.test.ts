@@ -26,6 +26,24 @@ const PLACEHOLDER_REALMS = new Set(['abcd', 'efgh', 'wxyz']);
 /** Any on-demand hostname, capturing the realm. */
 const ON_DEMAND_HOSTNAME = /\b([a-z0-9]+)-([0-9]+)\.dx\.commercecloud\.salesforce\.com\b/gi;
 
+/**
+ * Any classic hostname, capturing the instance label.
+ *
+ * SFCC used `*.demandware.net` for years and plenty of instances still do, so a scan that
+ * covered only the on-demand form was watching one of the two doors. A real client name got
+ * through in exactly that way: a `development-na01-<client>.demandware.net` sat in a source
+ * comment for twenty-nine commits while this test stayed green.
+ *
+ * The last dash-segment is the customer, which is the part that identifies somebody.
+ */
+const CLASSIC_HOSTNAME = /\b([a-z0-9][a-z0-9-]*)\.demandware\.net\b/gi;
+
+/**
+ * Customer segments allowed in a classic hostname, plus `host` for the redaction placeholder
+ * (`<host>.demandware.net`) the diagnostics report produces.
+ */
+const PLACEHOLDER_CUSTOMERS = new Set(['acme', 'example', 'host']);
+
 const TEXT_EXTENSIONS = new Set([
   '.ts',
   '.js',
@@ -67,6 +85,14 @@ describe('publish hygiene (A5, PRD §8)', () => {
       for (const match of contents.matchAll(ON_DEMAND_HOSTNAME)) {
         const realm = (match[1] as string).toLowerCase();
         if (!PLACEHOLDER_REALMS.has(realm)) {
+          offenders.push(`${path.relative(REPO_ROOT, file)}: ${match[0]}`);
+        }
+      }
+
+      for (const match of contents.matchAll(CLASSIC_HOSTNAME)) {
+        const label = (match[1] as string).toLowerCase();
+        const customer = label.slice(label.lastIndexOf('-') + 1);
+        if (!PLACEHOLDER_CUSTOMERS.has(customer)) {
           offenders.push(`${path.relative(REPO_ROOT, file)}: ${match[0]}`);
         }
       }

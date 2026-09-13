@@ -262,6 +262,7 @@ async function forgetAllPasswords(
     stored.length === 1
       ? 'Forgot 1 stored password. You will be asked for it on the next switch.'
       : `Forgot ${stored.length} stored passwords. You will be asked for each on the next switch.`,
+    stored.map((account) => account.sandbox.hostname),
   );
   return true;
 }
@@ -274,10 +275,11 @@ async function forgetAllPasswords(
  * *switch*, and the developer cannot switch to the instance they are already on. Without this
  * they would have to switch away and back to recover.
  *
- * Deliberately not triggered merely by the absence of a stored password. A fresh install on a
- * project whose `dw.json` already has a working password has nothing stored either, and
- * prompting there would be asking for something nobody needs. What justifies the prompt is
- * that something was just removed.
+ * `cleared` is the set of hostnames whose credentials were just removed, and the offer is made
+ * only when the active instance is one of them. Testing merely for the *absence* of a stored
+ * password would prompt in two cases nobody asked for: forgetting some other sandbox's
+ * password, and a fresh install on a project whose `dw.json` already carries a working one.
+ * What justifies the prompt is that this instance's credential was the thing removed.
  *
  * `dw.json` carries its own copy and Prophet reads it from there, so uploads keep using the
  * old value until it is replaced — true from the moment the password was rotated, well before
@@ -290,11 +292,12 @@ export async function offerToReplaceActivePassword(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
   headline: string,
+  cleared: readonly string[],
 ): Promise<void> {
   const active = accountsFor(session).find(
     (account) => account.sandbox.hostname === session.hostname,
   );
-  if (active === undefined) {
+  if (active === undefined || !cleared.includes(active.sandbox.hostname)) {
     void vscode.window.showInformationMessage(headline);
     return;
   }
@@ -305,13 +308,12 @@ export async function offerToReplaceActivePassword(
     return;
   }
 
+  // The reason lives in the message body, not in `detail`: VS Code renders `detail` only on
+  // modal dialogs, so on this non-modal notification it was never shown to anyone — which
+  // left the two buttons with nothing explaining why "Enter it now" is the right answer.
   const choice = await vscode.window.showInformationMessage(
-    headline,
-    {
-      detail:
-        `Uploads to ${sandboxLabel(active.sandbox)} will keep using the password already in ` +
-        'dw.json until you enter the new one.',
-    },
+    `${headline} Uploads to ${sandboxLabel(active.sandbox)} will keep using the password ` +
+      'already in dw.json until you enter the new one.',
     'Enter it now',
     'Later',
   );

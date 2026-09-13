@@ -235,7 +235,10 @@ describe('the instance you are pointed at right now', () => {
 
     const shownText = shown.information.join(' ');
     expect(shownText).toContain('dev');
+    // The reason must be in the message body: `detail` is rendered only on modal dialogs, so
+    // anything put there is invisible on a notification like this one.
     expect(shownText).toContain('dw.json');
+    expect(shown.informationActions.flat()).toContain('Enter it now');
   });
 
   it('writes the new password to dw.json when accepted', async () => {
@@ -284,8 +287,31 @@ describe('the instance you are pointed at right now', () => {
     responses.warningMessage.push('Forget them');
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
-    expect(shown.information.join(' ')).not.toContain('Enter it now');
+    expect(shown.informationActions.flat()).not.toContain('Enter it now');
     expect(shown.information.join(' ')).toContain('next switch');
+  });
+
+  it('does not offer when a different sandbox was the one forgotten', async () => {
+    // The active instance still has its own working credential. Offering to replace it
+    // because a *different* sandbox was cleared is asking for something nobody needs — and
+    // the absence of a stored password is not what justifies the prompt; having just removed
+    // this instance's password is.
+    makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(account(USER, 'abcd-002'), 'expired');
+
+    // Press the overflow on the row for a sandbox that is NOT the one in use.
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('qa'));
+      return { item, button: item?.buttons?.[1] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Forget stored password')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(shown.informationActions.flat()).not.toContain('Enter it now');
   });
 });
 
@@ -350,7 +376,7 @@ describe('every way of clearing a password offers the same replacement', () => {
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 
     expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
-    expect(shown.information.join(' ')).not.toContain('Enter it now');
+    expect(shown.informationActions.flat()).not.toContain('Enter it now');
   });
 
   it('does not prompt merely because nothing is stored', async () => {
