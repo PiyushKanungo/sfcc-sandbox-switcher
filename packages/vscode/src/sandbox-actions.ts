@@ -21,6 +21,7 @@ import * as vscode from 'vscode';
 import { listFileFor } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
+import { offerToReplaceActivePassword } from './update-password';
 
 /** What the caller should do afterwards. */
 export interface ActionOutcome {
@@ -68,8 +69,13 @@ async function forgetPassword(
   }
 
   await secrets.delete(account);
-  void vscode.window.showInformationMessage(
-    `Forgot the stored password for ${sandboxLabel(sandbox)}. You will be asked for it next time.`,
+
+  // Same rule as everywhere else: if this is the instance in use, a switch cannot collect the
+  // replacement, so it is offered directly.
+  await offerToReplaceActivePassword(
+    session,
+    secrets,
+    `Forgot the stored password for ${sandboxLabel(sandbox)}.`,
   );
   return false;
 }

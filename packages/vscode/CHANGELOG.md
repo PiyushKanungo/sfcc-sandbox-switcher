@@ -16,8 +16,17 @@ with instances whose passwords have diverged.
 
 `dw.json` keeps the password it already holds, and Prophet reads it from there, so uploads use
 the old one until it is replaced — which is true from the moment the password is rotated,
-before anything here is run. The instance you are currently on is the one case a switch cannot
-resolve, so it offers to take the new password immediately; the rest ask on the next switch.
+before anything here is run.
+
+**Clearing a password now offers to replace it, whichever way you cleared it.** The prompt that
+normally collects a password happens on a *switch*, and you cannot switch to the instance you
+are already on — so clearing the active sandbox's credential used to leave you having to
+switch away and back to recover. That applied to Clear Stored Password and the row's Forget
+too, not just to forgetting them all. All three now offer the replacement directly.
+
+It is deliberately not offered merely because nothing is stored: a fresh install on a project
+whose `dw.json` already works has nothing stored either, and asking there would be demanding a
+password nobody needs.
 
 The confirmation names the accounts affected and counts only passwords that actually exist,
 rather than the size of your sandbox list.

@@ -288,3 +288,84 @@ describe('the instance you are pointed at right now', () => {
     expect(shown.information.join(' ')).toContain('next switch');
   });
 });
+
+describe('every way of clearing a password offers the same replacement', () => {
+  // The hole is in the *state*, not in any one command: the prompt that collects a password
+  // happens on a switch, and there is no switch available to the instance already in use. So
+  // each path that can remove a credential has to close it, and they share one rule.
+
+  it('Clear Stored Password offers it', async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    responses.informationMessage.push('Enter it now');
+    responses.inputBox.push('replacement');
+    await registeredCommands.get('sfccSandboxSwitcher.clearCredential')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
+      '"password": "replacement"',
+    );
+    expect(secrets.secrets.get(account(USER, 'abcd-001'))).toBe('replacement');
+  });
+
+  it("the row's Forget stored password offers it for the active sandbox", async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+
+    // Press the overflow on the row for the sandbox currently in use.
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('dev'));
+      return { item, button: item?.buttons?.[1] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Forget stored password')),
+    );
+    responses.informationMessage.push('Enter it now');
+    responses.inputBox.push('replacement');
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
+      '"password": "replacement"',
+    );
+  });
+
+  it('does not offer when the cleared sandbox is not the one in use', async () => {
+    // Switching there will collect it, so there is nothing to close.
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await storeAll(secrets);
+    const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('qa'));
+      return { item, button: item?.buttons?.[1] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Forget stored password')),
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
+    expect(shown.information.join(' ')).not.toContain('Enter it now');
+  });
+
+  it('does not prompt merely because nothing is stored', async () => {
+    // A fresh install on a project whose dw.json already works has nothing stored either.
+    // Asking there would be demanding a password nobody needs.
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    const before = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
+
+    // Open the picker and dismiss it: a refresh happens, and nothing is stored.
+    responses.quickPickAccept.push(undefined);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(shown.information).toEqual([]);
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toBe(before);
+    expect(secrets.secrets.size).toBe(0);
+  });
+});

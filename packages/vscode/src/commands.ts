@@ -13,7 +13,7 @@ import { showDiagnostics } from './diagnostics';
 import { editSandbox, editSandboxEntry } from './edit-sandbox';
 import { runRemoveSandbox } from './remove-sandbox';
 import { showSandboxActions } from './sandbox-actions';
-import { handlePasswordChange } from './update-password';
+import { handlePasswordChange, offerToReplaceActivePassword } from './update-password';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
 import { pickTarget, switchTo } from './switch';
@@ -120,8 +120,13 @@ async function runClearCredential(context: CommandContext): Promise<void> {
   }
 
   await context.secrets.delete(credentialAccount(username, ready.hostname));
-  void vscode.window.showInformationMessage(
-    `Removed the stored password for ${username} on ${ready.hostname}.`,
+
+  // Clearing the active sandbox's password is the purest form of the problem: the prompt that
+  // would collect a new one happens on a switch, and there is nowhere to switch to.
+  await offerToReplaceActivePassword(
+    ready,
+    context.secrets,
+    `Removed the stored password for ${username}.`,
   );
 }
 

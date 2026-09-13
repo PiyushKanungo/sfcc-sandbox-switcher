@@ -243,16 +243,9 @@ export async function forgetAllPasswords(
     await secrets.delete(credentialAccount(account.username, account.sandbox.hostname));
   }
 
-  // The instance the developer is pointed at right now is the one whose uploads are about to
-  // fail, and it is the only one they cannot fix by switching to it — they are already there.
-  // Everything else gets its prompt naturally on the next switch.
-  const active = stored.find((account) => account.sandbox.hostname === session.hostname);
-  if (active !== undefined) {
-    await offerToReenterActive(active, session, secrets, stored.length);
-    return true;
-  }
-
-  void vscode.window.showInformationMessage(
+  await offerToReplaceActivePassword(
+    session,
+    secrets,
     stored.length === 1
       ? 'Forgot 1 stored password. You will be asked for it on the next switch.'
       : `Forgot ${stored.length} stored passwords. You will be asked for each on the next switch.`,
@@ -261,30 +254,50 @@ export async function forgetAllPasswords(
 }
 
 /**
- * Offer to re-enter the password for the instance currently in use.
+ * After clearing a credential, offer to replace the one the active instance is still using.
  *
- * `dw.json` carries its own copy of the password and Prophet reads it from there, so a
- * rotation breaks uploads the moment it happens — before this command is ever run. Clearing
- * the keychain does not make that worse, but it does not fix it either, and the active
- * instance is the one case a switch cannot resolve, because the developer is already on it.
+ * Every way of removing a stored password leaves the same hole, so this is shared rather than
+ * special-cased in each: the prompt that would normally collect a password happens on a
+ * *switch*, and the developer cannot switch to the instance they are already on. Without this
+ * they would have to switch away and back to recover.
  *
- * Offered rather than forced: someone who has just asked to forget everything may not have
- * the new password to hand yet.
+ * Deliberately not triggered merely by the absence of a stored password. A fresh install on a
+ * project whose `dw.json` already has a working password has nothing stored either, and
+ * prompting there would be asking for something nobody needs. What justifies the prompt is
+ * that something was just removed.
+ *
+ * `dw.json` carries its own copy and Prophet reads it from there, so uploads keep using the
+ * old value until it is replaced — true from the moment the password was rotated, well before
+ * anything here runs.
+ *
+ * Offered rather than forced: someone who has just cleared a password may not have the new
+ * one to hand.
  */
-async function offerToReenterActive(
-  active: Account,
+export async function offerToReplaceActivePassword(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
-  forgottenCount: number,
+  headline: string,
 ): Promise<void> {
+  const active = accountsFor(session).find(
+    (account) => account.sandbox.hostname === session.hostname,
+  );
+  if (active === undefined) {
+    void vscode.window.showInformationMessage(headline);
+    return;
+  }
+
+  // Nothing to replace if one arrived from elsewhere in the meantime.
+  if ((await secrets.get(credentialAccount(active.username, active.sandbox.hostname))) !== undefined) {
+    void vscode.window.showInformationMessage(headline);
+    return;
+  }
+
   const choice = await vscode.window.showInformationMessage(
-    forgottenCount === 1
-      ? 'Forgot 1 stored password.'
-      : `Forgot ${forgottenCount} stored passwords.`,
+    headline,
     {
       detail:
         `Uploads to ${sandboxLabel(active.sandbox)} will keep using the password already in ` +
-        'dw.json until you enter the new one. Every other sandbox will ask on the next switch.',
+        'dw.json until you enter the new one.',
     },
     'Enter it now',
     'Later',
