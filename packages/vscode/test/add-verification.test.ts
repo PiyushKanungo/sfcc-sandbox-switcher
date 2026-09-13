@@ -59,9 +59,9 @@ function activateExtension(): TestSecretStorage {
 function completeAddFlow(id = 'qa2', hostname = 'efgh-009'): void {
   responses.inputBox.push(hostname, id, '', 'first.last@example.com', '');
   responses.quickPick.push((items: Array<{ label: string }>) => items[0]); // not protected
-  responses.quickPick.push((items: Array<{ label: string }>) =>
-    items.find((item) => item.label.includes('This project')),
-  );
+  responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('This project')),
+    );
 }
 
 beforeEach(() => {
@@ -143,8 +143,15 @@ describe('when a saved entry does not appear in the list', () => {
 
     responses.inputBox.push('efgh-009', 'ghost', '', 'first.last@example.com', '');
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Somewhere else')),
+    // Relocate the personal list from the row's own button, then save into it.
+    responses.quickPickItemButton.push(
+      (items: Array<{ label: string; buttons?: unknown[] }>) => {
+        const item = items.find((entry) => entry.label.includes('Personal'));
+        return { item, button: item?.buttons?.[0] };
+      },
+    );
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Personal')),
     );
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
@@ -197,7 +204,7 @@ describe('a project list in a repository', () => {
 
     responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.quickPick.push((items: Array<{ label: string }>) =>
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
     responses.informationMessage.push('Keep it out of my changes');
@@ -219,7 +226,7 @@ describe('a project list in a repository', () => {
 
     responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.quickPick.push((items: Array<{ label: string }>) =>
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
     responses.informationMessage.push('I will commit it');
@@ -237,7 +244,7 @@ describe('a project list in a repository', () => {
 
     responses.inputBox.push('efgh-009', 'mine', '', 'first.last@example.com', '');
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.quickPick.push((items: Array<{ label: string }>) =>
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Personal')),
     );
 
@@ -252,7 +259,7 @@ describe('a project list in a repository', () => {
 
     responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.quickPick.push((items: Array<{ label: string }>) =>
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
 
@@ -260,5 +267,93 @@ describe('a project list in a repository', () => {
 
     expect(mock.shown.informationActions.flat()).not.toContain('Keep it out of my changes');
     expect(fs.existsSync(path.join(dir, '.git'))).toBe(false);
+  });
+});
+
+describe('moving the personal list', () => {
+  it('takes the sandboxes with it', async () => {
+    // Relocating used to be a third destination row that silently replaced the personal one,
+    // so everything already saved there stopped appearing with nothing said.
+    makeWorkspace();
+    const secrets = activateExtension();
+    void secrets;
+
+    const personal = path.join(
+      process.env['DW_JSON_MANAGER_HOME'] as string,
+      'sandboxes.json',
+    );
+    fs.mkdirSync(path.dirname(personal), { recursive: true });
+    fs.writeFileSync(
+      personal,
+      JSON.stringify({
+        sandboxes: [
+          { id: 'kept', hostname: 'wxyz-001.dx.commercecloud.salesforce.com', protected: true },
+        ],
+      }),
+    );
+
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-moved-'));
+    temporaryDirectories.push(elsewhere);
+    mock.state.saveDialogResult = path.join(elsewhere, 'my-list.json');
+
+    responses.inputBox.push('efgh-009', 'new-one', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPickItemButton.push(
+      (items: Array<{ label: string; buttons?: unknown[] }>) => {
+        const item = items.find((entry) => entry.label.includes('Personal'));
+        return { item, button: item?.buttons?.[0] };
+      },
+    );
+    responses.informationMessage.push('Move them');
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    const moved = JSON.parse(fs.readFileSync(path.join(elsewhere, 'my-list.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string; protected?: boolean }>;
+    };
+    // The sandbox that was already there came across, with its fields, and the new one landed
+    // in the same place.
+    expect(moved.sandboxes.map((entry) => entry.id)).toEqual(['kept', 'new-one']);
+    expect(moved.sandboxes[0]?.protected).toBe(true);
+    // And nothing was destroyed: the old file is still readable.
+    expect(fs.existsSync(personal)).toBe(true);
+  });
+
+  it('can leave them behind, when that is what you say', async () => {
+    makeWorkspace();
+    activateExtension();
+
+    const personal = path.join(
+      process.env['DW_JSON_MANAGER_HOME'] as string,
+      'sandboxes.json',
+    );
+    fs.mkdirSync(path.dirname(personal), { recursive: true });
+    fs.writeFileSync(
+      personal,
+      JSON.stringify({
+        sandboxes: [{ id: 'left', hostname: 'wxyz-002.dx.commercecloud.salesforce.com' }],
+      }),
+    );
+
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-moved-'));
+    temporaryDirectories.push(elsewhere);
+    mock.state.saveDialogResult = path.join(elsewhere, 'my-list.json');
+
+    responses.inputBox.push('efgh-009', 'new-one', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPickItemButton.push(
+      (items: Array<{ label: string; buttons?: unknown[] }>) => {
+        const item = items.find((entry) => entry.label.includes('Personal'));
+        return { item, button: item?.buttons?.[0] };
+      },
+    );
+    responses.informationMessage.push('Start empty');
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+
+    const moved = JSON.parse(fs.readFileSync(path.join(elsewhere, 'my-list.json'), 'utf8')) as {
+      sandboxes: Array<{ id: string }>;
+    };
+    expect(moved.sandboxes.map((entry) => entry.id)).toEqual(['new-one']);
   });
 });

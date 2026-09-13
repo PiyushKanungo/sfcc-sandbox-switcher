@@ -204,9 +204,13 @@ export const window = {
       accept?: () => void;
       hide?: () => void;
       change?: (value: string) => void;
-      itemButton?: (event: { button: unknown; item: T }) => void;
+      itemButton?: (event: { button: unknown; item: T }) => unknown;
       titleButton?: (button: unknown) => void;
     } = {};
+    // Real VS Code leaves the picker open after an item button unless the handler hides it,
+    // so a flow that changes something from a row and then asks the user to choose one is
+    // two interactions on one picker. The mock has to allow that or such a flow is untestable.
+    let hidden = false;
     const picker: any = {
       title: '',
       placeholder: '',
@@ -227,13 +231,13 @@ export const window = {
       onDidChangeValue(handler: (value: string) => void) {
         handlers.change = handler;
       },
-      onDidTriggerItemButton(handler: (event: { button: unknown; item: T }) => void) {
+      onDidTriggerItemButton(handler: (event: { button: unknown; item: T }) => unknown) {
         handlers.itemButton = handler;
       },
       onDidTriggerButton(handler: (button: unknown) => void) {
         handlers.titleButton = handler;
       },
-      show() {
+      async show() {
         // Replay any typing first, so the extension rebuilds its item list exactly as it
         // would for a real user before they pick something.
         const typed = responses.quickPickTyped.shift();
@@ -255,11 +259,18 @@ export const window = {
             // A test may name the button; otherwise the first one on the row is pressed.
             const item = (chosen.item ?? chosen) as T & { buttons?: unknown[] };
             const button = chosen.button ?? item.buttons?.[0];
-            handlers.itemButton?.({ button, item });
+            // Awaited, so a handler that asks its own questions finishes before the test's
+            // next answer is consumed. Real VS Code ignores the return; nothing depends on it.
+            await handlers.itemButton?.({ button, item });
+            // Handlers that finish the flow call hide(); those that do not leave the picker
+            // up, and the user then chooses a row.
+            if (hidden) {
+              return;
+            }
+          } else {
+            handlers.hide?.();
             return;
           }
-          handlers.hide?.();
-          return;
         }
 
         // A queued title-bar button click, for actions that are not about one row.
@@ -280,6 +291,7 @@ export const window = {
         handlers.accept?.();
       },
       hide() {
+        hidden = true;
         handlers.hide?.();
       },
       dispose() {

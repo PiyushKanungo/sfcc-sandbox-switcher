@@ -738,7 +738,7 @@ describe('the first run', () => {
       items.find((item) => item.label.includes('Save')),
     );
     responses.inputBox.push('dev'); // short name, prefilled with abcd-001
-    responses.quickPick.push((items: Array<{ label: string }>) =>
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
@@ -787,7 +787,7 @@ describe('an address typed by hand', () => {
     responses.inputBox.push('password-for-the-new-box');
     responses.informationMessage.push('Save it');
     responses.inputBox.push('scratch');
-    responses.quickPick.push((items: Array<{ label: string }>) =>
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
 

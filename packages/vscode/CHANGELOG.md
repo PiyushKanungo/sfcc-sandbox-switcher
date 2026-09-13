@@ -69,6 +69,12 @@ would change a file the whole team pulls.
 The exposure check also understands `.git/info/exclude` now, so a file hidden that way is no
 longer reported as exposed.
 
+**Two places to save a sandbox, not three.** A third row offered "somewhere else", which read
+as a third destination and was not one: it *replaced* the personal location, so sandboxes
+already saved there stopped appearing — still on disk, invisible, with nothing said, and in
+every project rather than just the one you were in. Moving the personal list is now a gear on
+the Personal row, where it belongs, and it offers to take the sandboxes with it.
+
 **"Where should it be saved?" says what follows from each answer.** The rows named the two
 places — Personal and This project — without saying what that meant, so the choice came down
 to guesswork, and the wrong guess is the one that puts a new file in a team's repository. Each
