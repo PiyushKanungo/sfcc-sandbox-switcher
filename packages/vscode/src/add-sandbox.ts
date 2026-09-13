@@ -22,6 +22,7 @@ import {
   normalizeHostname,
   shortenHostname,
 } from '@dw-json-manager/core';
+import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { chooseListFile } from './list-files';
 import { promptForAliases } from './storefronts';
@@ -67,9 +68,10 @@ export async function saveActiveSandbox(session: Session & { kind: 'ready' }): P
   }
 
   const username = typeof session.dwJson.username === 'string' ? session.dwJson.username : '';
+  const isNewFile = !fs.existsSync(destination);
   try {
     addSandbox(destination, { id, hostname, ...(username === '' ? {} : { username }) });
-    confirmSaved(id, id, destination, session);
+    confirmSaved(id, id, destination, session, isNewFile);
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
   }
@@ -217,6 +219,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     return;
   }
 
+  const isNewFile = !fs.existsSync(destination);
   try {
     addSandbox(destination, {
       ...(aliases === undefined ? {} : { aliases }),
@@ -228,7 +231,7 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       ...(protectedChoice.value ? { protected: true } : {}),
     });
 
-    confirmSaved(id, label === '' ? id : label, destination, session);
+    confirmSaved(id, label === '' ? id : label, destination, session, isNewFile);
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
   }
@@ -251,6 +254,8 @@ function confirmSaved(
   displayName: string,
   destination: string,
   session: Session & { kind: 'ready' },
+  /** True when this add created the list file, which is when the git question is worth asking. */
+  isNewFile: boolean,
 ): void {
   const userListPath = configuredUserListPath();
   const reloaded = loadSandboxes({
@@ -260,7 +265,9 @@ function confirmSaved(
 
   if (reloaded.sandboxes.some((sandbox) => sandbox.id === id)) {
     vscode.window.setStatusBarMessage(`$(check) Added ${displayName}`, 4000);
-    void offerToExcludeList(destination, session);
+    if (isNewFile) {
+      void offerToExcludeList(destination, session);
+    }
     return;
   }
 
@@ -310,8 +317,10 @@ export async function offerToAdd(
  * is never shared. Offering that beats the alternatives — editing `.gitignore` would change a
  * file the team pulls, and telling nobody leaves them to find the trick themselves.
  *
- * Asked once, only for a project list, only inside a repository, and only when nothing already
- * covers the file. Committing it stays the default: this is the button, not the behaviour.
+ * Asked when the file is created, and then never again — answering "I will commit it" left
+ * the file exposed, so asking whenever it was exposed meant asking on every single add. Only
+ * for a project list, only inside a repository, and only when nothing already covers the
+ * file. Committing it stays the default: this is the button, not the behaviour.
  */
 async function offerToExcludeList(
   destination: string,

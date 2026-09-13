@@ -62,7 +62,8 @@ you type yourself is kept as entered.
 committed — that is what it is for. But the first person on a team to try this is left with an
 untracked file in their changes until the team adopts it, which is a nuisance and an accidental
 commit waiting to happen. So when one is first created inside a repository, the extension asks
-once: commit it, or keep it out of your changes. The second adds a line to `.git/info/exclude`,
+once — at creation, and never again whichever way you answer: commit it, or keep it out of your
+changes. The second adds a line to `.git/info/exclude`,
 which git keeps inside your own clone — `.gitignore` is left alone on purpose, since editing it
 would change a file the whole team pulls.
 

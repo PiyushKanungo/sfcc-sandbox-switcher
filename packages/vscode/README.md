@@ -95,6 +95,9 @@ Two places a sandbox can be saved, and the extension asks which you want:
 | **Personal** | `~/.dw-json-manager/sandboxes.json` | every project on your machine, and only you |
 | **This project** | `sandboxes.json` beside `dw.json` | this project only — your team too, if you commit it |
 
+Choosing **This project** the first time creates the file, and the extension then asks what to
+do about source control — see below.
+
 The gear on the **Personal** row moves that list somewhere else — a local folder, when your
 home directory is on a slow or offline network share. It offers to take the sandboxes already
 in it with them, and leaves the old file on disk either way.
@@ -103,7 +106,8 @@ Project entries win on an id collision, so a team default cannot be silently sha
 something on your machine.
 
 If your team has not adopted this extension yet, a project list is an untracked file sitting in
-your changes. The extension notices and asks, once, when it first creates one in a repository:
+your changes. The extension asks once, when it first creates one inside a repository — never
+again, whichever way you answer:
 
 > sandboxes.json will show up in your source control. Commit it to share this list with your
 > team, or keep it out of your changes if they do not use this extension.

@@ -152,9 +152,7 @@ export async function chooseListFile(
       {
         label: '$(folder) This project',
         description: 'this project only',
-        detail:
-          'Kept beside dw.json. Only this project shows it — commit it to share with your team, ' +
-          'or it will sit in your source-control changes',
+        detail: 'Kept beside dw.json — a list only this project sees. Shared if you commit it',
         file: projectSandboxListPath(session.projectDir),
       },
     ];

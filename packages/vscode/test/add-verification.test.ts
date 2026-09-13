@@ -199,6 +199,7 @@ describe('a project list in a repository', () => {
     // A project list is meant to be committed. But the first person on a team to try this is
     // left with an untracked file in everybody's changes until the team adopts it.
     const dir = makeWorkspace();
+    fs.rmSync(path.join(dir, 'sandboxes.json')); // the question is asked when it is created
     fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
     activateExtension();
 
@@ -221,6 +222,7 @@ describe('a project list in a repository', () => {
 
   it('does nothing when you say you will commit it', async () => {
     const dir = makeWorkspace();
+    fs.rmSync(path.join(dir, 'sandboxes.json'));
     fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
     activateExtension();
 
@@ -239,6 +241,7 @@ describe('a project list in a repository', () => {
   it('does not ask when the list is personal', async () => {
     // Nothing in a home directory is in anybody's source control.
     const dir = makeWorkspace();
+    fs.rmSync(path.join(dir, 'sandboxes.json'));
     fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
     activateExtension();
 
@@ -255,6 +258,7 @@ describe('a project list in a repository', () => {
 
   it('does not ask outside a repository', async () => {
     const dir = makeWorkspace();
+    fs.rmSync(path.join(dir, 'sandboxes.json'));
     activateExtension();
 
     responses.inputBox.push('efgh-009', 'shared', '', 'first.last@example.com', '');
@@ -355,5 +359,34 @@ describe('moving the personal list', () => {
       sandboxes: Array<{ id: string }>;
     };
     expect(moved.sandboxes.map((entry) => entry.id)).toEqual(['new-one']);
+  });
+});
+
+describe('the git question is asked once', () => {
+  it('is not asked again on the next add, even if you said you would commit it', async () => {
+    // Saying "I will commit it" leaves the file exposed, so asking whenever it was exposed
+    // meant asking on every single add — a nag, and one the user had already answered.
+    const dir = makeWorkspace();
+    fs.rmSync(path.join(dir, 'sandboxes.json'));
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    activateExtension();
+
+    const addToProject = async (id: string): Promise<void> => {
+      responses.inputBox.push('efgh-009', id, '', 'first.last@example.com', '');
+      responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+      responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+        items.find((item) => item.label.includes('This project')),
+      );
+      await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+    };
+
+    responses.informationMessage.push('I will commit it');
+    await addToProject('first');
+    expect(mock.shown.informationActions.flat()).toContain('Keep it out of my changes');
+
+    mock.shown.informationActions.length = 0;
+    await addToProject('second');
+
+    expect(mock.shown.informationActions.flat()).not.toContain('Keep it out of my changes');
   });
 });
