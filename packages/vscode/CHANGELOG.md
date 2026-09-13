@@ -2,13 +2,11 @@
 
 ## 0.5.1
 
-**Updating a password no longer asks which sandbox.** It offered to "enter the new password
-once and apply it to several", then immediately asked you to pick one — which is not what it
-promises, and asking was only ever a roundabout way of working out which Business Manager
-account the password belonged to.
-
-It now asks that question directly, and only when there is one to ask. If every sandbox uses
-the same account, as most teams do, entering the password is the whole flow.
+**Clearer wording when updating a password.** The option said "enter the new password once and
+apply it to several sandboxes now" and then asked which sandbox — describing the last step as
+though it were the first. It now says what it does: set a password for one sandbox, or for
+every sandbox sharing its account. The flow itself is unchanged, since both answers are the
+right one for somebody.
 
 **Open the storefront and the logs, not just Business Manager.** Both are on the `⋯` menu of
 each sandbox row, and both act on that row rather than on whichever instance you are pointed

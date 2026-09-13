@@ -165,14 +165,15 @@ Most teams authenticate to every sandbox with one Business Manager account, and 
 employers expire it on a schedule. The key in the picker's title bar offers two ways through
 that, because they fail differently rather than because one is better.
 
-**Update password** asks for the new one once and applies it to every sandbox using that
-account. If all your sandboxes share one Business Manager login — the usual arrangement — that
-is the entire flow: one prompt, everything updated. With several accounts in your list it asks
-which one changed first, since that is what decides what gets rewritten.
+**Update password** asks which sandbox's password changed, takes the new one, and then asks how
+far to apply it — just that sandbox, or every sandbox sharing its Business Manager account. If
+your team uses one account everywhere, that second answer makes a rotation a single prompt; if
+each instance has its own password, the first answer keeps it to the one that changed.
 
-If the sandbox you are currently on is among them, `dw.json` is updated too, so uploads keep
-working without switching away and back. The catch is that it stores whatever you typed
-without any way to check it — a typo becomes several instances that quietly fail to upload.
+If the sandbox you are currently on is among those updated, `dw.json` is updated too, so
+uploads keep working without switching away and back. The catch is that it stores whatever you
+typed without any way to check it — a typo becomes several instances that quietly fail to
+upload.
 
 **Forget all stored passwords** removes them instead, so the next switch to each sandbox asks
 again. More typing, spread across the days you actually visit each instance, but it cannot
