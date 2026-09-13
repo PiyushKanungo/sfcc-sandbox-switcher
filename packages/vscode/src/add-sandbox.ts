@@ -317,7 +317,7 @@ export async function offerToAdd(
  * is never shared. Offering that beats the alternatives — editing `.gitignore` would change a
  * file the team pulls, and telling nobody leaves them to find the trick themselves.
  *
- * Asked when the file is created, and then never again — answering "I will commit it" left
+ * Asked when the file is created, and then never again — answering "leave it visible" left
  * the file exposed, so asking whenever it was exposed meant asking on every single add. Only
  * for a project list, only inside a repository, and only when nothing already covers the
  * file. Committing it stays the default: this is the button, not the behaviour.
@@ -343,7 +343,7 @@ async function offerToExcludeList(
       'keeps it out of your changes — that file is private to your clone, and .gitignore is ' +
       'left alone.',
     'Add the exclude rule for me locally',
-    'I will commit it',
+    'Leave it visible in my changes',
   );
   if (choice !== 'Add the exclude rule for me locally') {
     return;

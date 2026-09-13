@@ -231,7 +231,7 @@ describe('a project list in a repository', () => {
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('This project')),
     );
-    responses.informationMessage.push('I will commit it');
+    responses.informationMessage.push('Leave it visible in my changes');
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
 
@@ -363,8 +363,8 @@ describe('moving the personal list', () => {
 });
 
 describe('the git question is asked once', () => {
-  it('is not asked again on the next add, even if you said you would commit it', async () => {
-    // Saying "I will commit it" leaves the file exposed, so asking whenever it was exposed
+  it('is not asked again on the next add, whichever way it was answered', async () => {
+    // Leaving it visible leaves the file exposed, so asking whenever it was exposed
     // meant asking on every single add — a nag, and one the user had already answered.
     const dir = makeWorkspace();
     fs.rmSync(path.join(dir, 'sandboxes.json'));
@@ -380,7 +380,7 @@ describe('the git question is asked once', () => {
       await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
     };
 
-    responses.informationMessage.push('I will commit it');
+    responses.informationMessage.push('Leave it visible in my changes');
     await addToProject('first');
     expect(mock.shown.informationActions.flat()).toContain('Add the exclude rule for me locally');
 
