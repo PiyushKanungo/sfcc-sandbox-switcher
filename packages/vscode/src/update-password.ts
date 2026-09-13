@@ -54,39 +54,12 @@ function accountsFor(session: Session & { kind: 'ready' }): Account[] {
   });
 }
 
-interface ScopeItem extends vscode.QuickPickItem {
-  accounts: Account[];
-}
-
-/** Offer the scopes that make sense for this list, rather than a fixed menu. */
-function scopeChoices(accounts: Account[], username: string): ScopeItem[] {
-  const sameUser = accounts.filter((account) => account.username === username);
-  const choices: ScopeItem[] = [];
-
-  if (sameUser.length > 1) {
-    choices.push({
-      label: `$(key) Every sandbox using ${username}`,
-      description: `${sameUser.length} sandboxes`,
-      detail: 'One Business Manager account across several instances — the usual case',
-      accounts: sameUser,
-    });
-  }
-
-  const others = accounts.filter((account) => account.username !== username);
-  if (others.length > 0) {
-    choices.push({
-      label: '$(key) Every sandbox in my list',
-      description: `${accounts.length} sandboxes`,
-      detail: 'Including those filed under a different username',
-      accounts,
-    });
-  }
-
-  return choices;
-}
-
 /**
- * Update a stored password, optionally across several instances at once.
+ * Update the stored password for a Business Manager account.
+ *
+ * One prompt when every sandbox uses the same account, which is the usual arrangement. When
+ * there are several accounts it asks which one changed — that being the actual question, and
+ * the one whose answer determines what gets rewritten.
  *
  * @returns true when something was written.
  */
@@ -102,85 +75,73 @@ export async function updatePassword(
     return false;
   }
 
-  // Default to whatever the workspace is pointed at, since that is usually the one that just
-  // stopped working.
-  const active = accounts.find((account) => account.sandbox.hostname === session.hostname);
-
-  const target = await vscode.window.showQuickPick(
-    accounts.map((account) => ({
-      label: sandboxLabel(account.sandbox),
-      description: account.username,
-      detail:
-        account.sandbox.hostname +
-        (account.sandbox.hostname === session.hostname ? ' · currently active' : ''),
-      account,
-    })),
-    { title: 'Update password — which sandbox?', placeHolder: active?.sandbox.hostname },
-  );
-  if (target === undefined) {
-    return false;
+  // A password belongs to a Business Manager account, not to a sandbox. Asking which sandbox
+  // was a roundabout way of asking which account, and it contradicted the thing the option
+  // promises — "enter it once and apply it to several" followed immediately by "pick one".
+  const byUsername = new Map<string, Account[]>();
+  for (const account of accounts) {
+    byUsername.set(account.username, [...(byUsername.get(account.username) ?? []), account]);
   }
 
-  const username = target.account.username;
+  let username: string;
+  if (byUsername.size === 1) {
+    // Nothing to ask. One account covering every sandbox is the common case, and the whole
+    // rotation should be a single prompt.
+    username = [...byUsername.keys()][0] as string;
+  } else {
+    const picked = await vscode.window.showQuickPick(
+      [...byUsername.entries()].map(([name, group]) => ({
+        label: name,
+        description: group.length === 1 ? '1 sandbox' : `${group.length} sandboxes`,
+        detail: group.map((account) => sandboxLabel(account.sandbox)).join(' · '),
+        username: name,
+      })),
+      { title: 'Update password — which account has changed?' },
+    );
+    if (picked === undefined) {
+      return false;
+    }
+    username = picked.username;
+  }
+
+  const affected = byUsername.get(username) ?? [];
 
   const password = await vscode.window.showInputBox({
     title: `New password for ${username}`,
-    prompt: 'Stored in your operating system keychain, not in any file.',
+    prompt:
+      affected.length === 1
+        ? `Applies to ${sandboxLabel(affected[0]!.sandbox)}. Stored in your keychain, not in a file.`
+        : `Applies to all ${affected.length} sandboxes using this account. ` +
+          'Stored in your keychain, not in a file.',
     password: true,
-    // The one prompt worth pinning open: a password is usually being copied from elsewhere.
+    // The one prompt worth pinning open: a password is usually copied from somewhere else.
     ignoreFocusOut: true,
   });
   if (password === undefined || password === '') {
     return false;
   }
 
-  // Scope is asked *after* the password, so backing out of this question leaves nothing
-  // half-applied, and so the question is not asked at all when there is only one answer.
-  let chosen: Account[] = [target.account];
-  const choices = scopeChoices(accounts, username);
-
-  if (choices.length > 0) {
-    const scope = await vscode.window.showQuickPick(
-      [
-        {
-          label: '$(key) Just this sandbox',
-          description: sandboxLabel(target.account.sandbox),
-          detail: 'Leave every other stored password alone',
-          accounts: [target.account],
-        },
-        ...choices,
-      ],
-      { title: 'Apply this password to…' },
-    );
-    if (scope === undefined) {
-      return false;
-    }
-    chosen = scope.accounts;
-  }
-
-  for (const account of chosen) {
+  for (const account of affected) {
     await secrets.set(credentialAccount(account.username, account.sandbox.hostname), password);
   }
 
-  // dw.json carries its own copy of the password, so rotating the keychain entry for the
-  // instance you are currently pointed at would otherwise leave uploads failing with the old
-  // value until the next switch — the rotation would look like it had not worked.
-  let refreshedActive = false;
-  if (
+  // dw.json carries its own copy, so the instance currently pointed at would otherwise keep
+  // failing with the old value until the next switch — the rotation would look like it had
+  // not worked.
+  const touchesActive =
     session.hostname !== undefined &&
-    chosen.some((account) => account.sandbox.hostname === session.hostname)
-  ) {
+    affected.some((account) => account.sandbox.hostname === session.hostname);
+  if (touchesActive) {
     applyDwJsonPatch(session.file, { password });
-    refreshedActive = true;
   }
 
   const summary =
-    chosen.length === 1
-      ? `Updated the stored password for ${sandboxLabel(chosen[0]!.sandbox)}.`
-      : `Updated the stored password for ${chosen.length} sandboxes.`;
+    affected.length === 1
+      ? `Updated the stored password for ${sandboxLabel(affected[0]!.sandbox)}.`
+      : `Updated the stored password for ${affected.length} sandboxes.`;
 
   void vscode.window.showInformationMessage(
-    refreshedActive ? `${summary} dw.json has been updated too.` : summary,
+    touchesActive ? `${summary} dw.json has been updated too.` : summary,
   );
 
   return true;
@@ -339,7 +300,7 @@ export async function handlePasswordChange(
     [
       {
         label: '$(key) Update password…',
-        detail: 'Enter the new password once and apply it to several sandboxes now',
+        detail: 'Enter the new password once; every sandbox on that account gets it',
         run: () => updatePassword(session, secrets),
       },
       {

@@ -222,20 +222,15 @@ describe('abandoning a password update', () => {
     expect(snapshot(dir, secrets)).toBe(before);
   });
 
-  it('writes nothing when the scope question is dismissed', async () => {
-    // Scope is asked after the password precisely so this leaves nothing half-applied.
+  it('writes nothing when the chooser itself is dismissed', async () => {
+    // These sandboxes share one account, so there is no account question to abandon — the
+    // chooser and the password prompt are the whole flow.
     const dir = makeWorkspace();
     const secrets = activateExtension();
     await secrets.store(ACCOUNT_DEV, 'original-password');
     const before = snapshot(dir, secrets);
 
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Update password')),
-    );
-    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.inputBox.push('rotated-password');
     responses.quickPick.push(undefined);
-
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
 
     expect(snapshot(dir, secrets)).toBe(before);
