@@ -17,7 +17,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "clean": "tsc -b --clean",
-    "pretest": "npm run build",
+    "build:release": "tsc -b && npm run build --workspace sfcc-sandbox-switcher -- --production",
+    "pretest": "npm run build:release",
     "test": "jest",
     "test:watch": "jest --watch"
   },
