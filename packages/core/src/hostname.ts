@@ -163,3 +163,38 @@ export function storefrontUrl(hostname: string, site: string): string {
 
   return `https://${normalizeHostname(hostname)}/on/demandware.store/Sites-${trimmed}-Site/`;
 }
+
+/**
+ * Normalise a storefront alias, accepting the form Business Manager shows.
+ *
+ * Business Manager lists aliases as bare hosts — `dev-shop.example.com` — under
+ * Merchant Tools → SEO → Aliases. Requiring `https://` meant copying the value out of BM,
+ * pasting it, and being refused, every time. A scheme is added when there is not one.
+ *
+ * A path is kept, because an alias can legitimately point at one (`shop.example.com/uk`).
+ * Only the host is checked, and it is checked the same way a sandbox address is.
+ *
+ * @throws {Error} if what is left cannot be a host. The message never quotes it (R13).
+ */
+export function normalizeStorefrontAlias(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    throw new Error('An alias is empty.');
+  }
+
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  // Everything before the first path, query or fragment delimiter, minus any port.
+  const afterScheme = withScheme.replace(/^https?:\/\//i, '');
+  const delimiter = afterScheme.search(/[/?#]/);
+  const host = (delimiter === -1 ? afterScheme : afterScheme.slice(0, delimiter)).replace(
+    /:\d+$/,
+    '',
+  );
+
+  if (!HOSTNAME.test(host.toLowerCase())) {
+    throw new Error('An alias must be an address like "shop.example.com".');
+  }
+
+  return withScheme;
+}

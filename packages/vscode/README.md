@@ -190,6 +190,11 @@ Set one from **Storefront alias…** on the row's `⋯` menu, or as an optional 
 sandbox. To change or remove one later, use the **pencil** on the row and choose **Storefront
 aliases**; blanking the address puts that site back on the standard one.
 
+Enter it in whichever form you have. Business Manager lists aliases as bare hosts under
+**Merchant Tools → SEO → Aliases**, so `dev-shop.example.com` is accepted and stored as
+`https://dev-shop.example.com` — the field shows you what it will save as you type. A scheme
+or a path you type yourself is kept exactly as entered.
+
 ## Settings
 
 All optional. The defaults suit most people.

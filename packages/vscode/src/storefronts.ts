@@ -23,6 +23,7 @@ import {
   type Sandbox,
   type Storefront,
   isStorefrontUrl,
+  normalizeStorefrontAlias,
   sandboxLabel,
   storefrontLabel,
 } from '@dw-json-manager/core';
@@ -267,20 +268,44 @@ export async function promptForAlias(
   const address = await vscode.window.showInputBox({
     title: title(site),
     prompt:
-      `The storefront URL this sandbox answers on for ${site}. Business Manager shows it ` +
-      'under SEO → Aliases. Leave blank to use the standard address.',
-    placeHolder: 'https://dev-shop.example.com',
+      `The address this sandbox answers on for ${site} — the alias as Business Manager ` +
+      'shows it, under SEO → Aliases. Leave blank to use the standard address.',
+    placeHolder: 'dev-shop.example.com',
     value: current[site] ?? '',
-    validateInput: (value) =>
-      value.trim() === '' || isStorefrontUrl(value)
+    // Liberal about the form, explicit about the result. Business Manager lists aliases as
+    // bare hosts, so demanding a scheme meant being refused every time you pasted one — but
+    // quietly rewriting what somebody typed is its own surprise. This takes either form and
+    // shows, as you type, exactly what will be stored.
+    validateInput: (value) => {
+      if (value.trim() === '') {
+        return undefined;
+      }
+      let normalized: string;
+      try {
+        normalized = normalizeStorefrontAlias(value);
+      } catch (error) {
+        // Safe to surface: the message never quotes the value (R13).
+        return (error as Error).message;
+      }
+      // Info rather than Error, so it explains without blocking Enter.
+      return normalized === value.trim()
         ? undefined
-        : 'An alias must be a full URL beginning with https:// or http://.',
+        : {
+            message: `Saved as ${normalized}`,
+            severity: vscode.InputBoxValidationSeverity.Info,
+          };
+    },
   });
   if (address === undefined) {
     return undefined;
   }
 
-  return { kind: 'set', site, address: address.trim() };
+  // Stored with a scheme whether or not one was typed, so everything downstream has one.
+  return {
+    kind: 'set',
+    site,
+    address: address.trim() === '' ? '' : normalizeStorefrontAlias(address),
+  };
 }
 
 /** Apply one alias answer to a sandbox's map, removing the entry when the address is blank. */

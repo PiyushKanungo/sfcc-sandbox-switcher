@@ -35,6 +35,14 @@ export class ThemeIcon {
   ) {}
 }
 
+/** Mirrors the real enum: only Error blocks the user from accepting the value. */
+export const InputBoxValidationSeverity = {
+  Ignore: 0,
+  Info: 1,
+  Warning: 2,
+  Error: 3,
+} as const;
+
 export class MarkdownString {
   supportThemeIcons = false;
   constructor(public value = '') {}
@@ -284,14 +292,27 @@ export const window = {
 
   async showInputBox(options?: {
     title?: string;
-    validateInput?: (value: string) => string | undefined;
+    value?: string;
+    validateInput?: (
+      value: string,
+    ) => string | { message: string; severity: number } | undefined;
   }): Promise<string | undefined> {
     if (options?.title !== undefined) {
       shown.inputBoxTitles.push(options.title);
     }
-    const value = responses.inputBox.shift();
+    // Real VS Code prefills `value` and returns it when the user presses Enter, so a test
+    // that queues nothing gets what the box was showing rather than undefined.
+    const queued = responses.inputBox.shift();
+    const value = queued === undefined && options?.value !== undefined ? options.value : queued;
     if (value !== undefined && options?.validateInput !== undefined) {
-      const problem = options.validateInput(value);
+      const result = options.validateInput(value);
+      // Info and Warning explain without blocking; only Error refuses the value.
+      const problem =
+        typeof result === 'object' && result !== null
+          ? result.severity === InputBoxValidationSeverity.Error
+            ? result.message
+            : undefined
+          : result;
       if (problem !== undefined) {
         shown.inputRejections.push(problem);
         // Real VS Code refuses to accept the value and leaves the box open; the nearest

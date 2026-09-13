@@ -314,21 +314,6 @@ describe('an alias is where one sandbox answers for a site', () => {
     expect(readList(dir).sandboxes[0]).not.toHaveProperty('aliases');
   });
 
-  it('refuses something that is not an address', async () => {
-    makeWorkspace(
-      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
-      ['RefArch'],
-    );
-    activateExtension();
-
-    openMenu('dev', 'Storefront alias');
-    choose('RefArch');
-    responses.inputBox.push('dev-shop.example.com');
-    await runPicker();
-
-    expect(shown.inputRejections.join(' ')).toContain('https://');
-  });
-
   it('offers to add a site when the project has none, rather than dead-ending', async () => {
     const dir = makeWorkspace([
       { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },

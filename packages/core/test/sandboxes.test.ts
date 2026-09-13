@@ -375,20 +375,49 @@ describe('storefronts shared by the whole list', () => {
     expect(storefrontAddress(qa!, { site: 'RefArch' })).toContain('abcd-002');
   });
 
-  it('drop an alias that is not an address, without quoting it', () => {
+  it('accept the bare host Business Manager shows, and store it with a scheme', () => {
+    // BM lists aliases under SEO → Aliases as bare hosts, so that is the form people paste.
     const { homeDir, projectDir } = setup({
       project: {
         sites: ['RefArch'],
-        sandboxes: [sandbox('dev', 'abcd-001', { aliases: { RefArch: 'shop.example.com' } })],
+        sandboxes: [sandbox('dev', 'abcd-001', { aliases: { RefArch: 'dev-shop.example.com' } })],
+      },
+    });
+
+    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.aliases).toEqual({
+      RefArch: 'https://dev-shop.example.com',
+    });
+  });
+
+  it('keep a scheme and a path that were given', () => {
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: ['RefArch'],
+        sandboxes: [
+          sandbox('dev', 'abcd-001', { aliases: { RefArch: 'http://dev.example.com/uk' } }),
+        ],
+      },
+    });
+
+    expect(loadSandboxes({ homeDir, projectDir }).sandboxes[0]?.aliases).toEqual({
+      RefArch: 'http://dev.example.com/uk',
+    });
+  });
+
+  it('drop an alias that cannot be an address, without quoting it', () => {
+    const { homeDir, projectDir } = setup({
+      project: {
+        sites: ['RefArch'],
+        sandboxes: [sandbox('dev', 'abcd-001', { aliases: { RefArch: 'not a host' } })],
       },
     });
 
     const list = loadSandboxes({ homeDir, projectDir });
     expect(list.sandboxes[0]?.aliases).toBeUndefined();
     expect(list.problems).toHaveLength(1);
-    // The site id is structure and may be named; the address may not (R13).
+    // The site id is structure and may be named; the value may not (R13).
     expect(list.problems[0]?.message).toContain('"RefArch"');
-    expect(list.problems[0]?.message).not.toContain('shop.example.com');
+    expect(list.problems[0]?.message).not.toContain('not a host');
   });
 
   it('report a non-object aliases field and ignore it', () => {

@@ -46,6 +46,12 @@ pulls, and it strands any alias set against that site — so it now confirms, na
 sandboxes affected, and the list screen stays open so removing three sites is three keystrokes
 rather than three trips through the status bar.
 
+**An alias is accepted in the form Business Manager gives you.** BM lists them as bare hosts
+under SEO → Aliases, so demanding `https://` meant a correction every time somebody pasted
+one. `dev-shop.example.com` is now accepted and stored with the scheme, and the field shows
+what it will save while you type rather than rewriting your input silently. A scheme or path
+you type yourself is kept as entered.
+
 **The first run is no longer the worst moment in the product.** Opening a project with a
 `dw.json` and nothing saved used to show a question mark meaning "this may have been edited by
 hand" — an accusation aimed at somebody who had never used the tool — then a picker that did

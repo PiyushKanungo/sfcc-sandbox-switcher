@@ -24,6 +24,7 @@ export {
   isStorefrontUrl,
   logsUrl,
   normalizeHostname,
+  normalizeStorefrontAlias,
   shortenHostname,
   storefrontUrl,
 } from './hostname';

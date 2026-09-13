@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parseDwJson } from './dwjson';
-import { normalizeHostname, storefrontUrl } from './hostname';
+import { normalizeHostname, normalizeStorefrontAlias, storefrontUrl } from './hostname';
 
 /**
  * A storefront: one site the project defines.
@@ -348,12 +348,18 @@ function parseAliases(
 
   const aliases: Record<string, string> = {};
   for (const [site, address] of Object.entries(value as Record<string, unknown>)) {
-    // The message names the site id, which is structure, never the address (R13).
-    if (typeof address !== 'string' || !/^https?:\/\//i.test(address.trim())) {
-      reject(`${where}: the alias for ${JSON.stringify(site)} must be a URL; ignoring it.`);
+    if (typeof address !== 'string') {
+      // The message names the site id, which is structure, never the address (R13).
+      reject(`${where}: the alias for ${JSON.stringify(site)} must be an address; ignoring it.`);
       continue;
     }
-    aliases[site] = address.trim();
+    try {
+      // A hand-written list may hold the bare host Business Manager shows, like the prompt
+      // accepts. Both end up stored the same way.
+      aliases[site] = normalizeStorefrontAlias(address);
+    } catch {
+      reject(`${where}: the alias for ${JSON.stringify(site)} must be an address; ignoring it.`);
+    }
   }
 
   return Object.keys(aliases).length === 0 ? undefined : aliases;
