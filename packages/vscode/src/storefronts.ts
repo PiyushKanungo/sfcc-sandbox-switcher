@@ -49,29 +49,76 @@ interface KindItem extends vscode.QuickPickItem {
   choice: StorefrontKind;
 }
 
+/** Where a new storefront will be written. Decided before asking, never inferred after. */
+export type StorefrontTarget =
+  | { kind: 'shared' }
+  | { kind: 'sandbox'; sandbox: Sandbox };
+
+/**
+ * Which screen is adding, which decides how a target is chosen.
+ *
+ * - `row` — the ⋯ menu of one sandbox: a site id is shared, a URL is that instance's.
+ * - `shared` — the picker's list-wide screen: a site id is shared, a URL has to be told
+ *   which instance it belongs to, because a domain resolves to exactly one.
+ * - `sandbox` — the pencil, editing one entry: everything goes to that entry.
+ */
+export type AddPolicy =
+  | { screen: 'row'; sandbox: Sandbox }
+  | { screen: 'shared'; sandboxes: Sandbox[] }
+  | { screen: 'sandbox'; sandbox: Sandbox };
+
+/** A storefront together with where it is to be written. */
+export interface AddedStorefront {
+  storefront: Storefront;
+  target: StorefrontTarget;
+}
+
+/** Where a storefront of this kind goes under this policy. */
+function targetFor(policy: AddPolicy, isUrl: boolean): StorefrontTarget | 'ask' {
+  if (policy.screen === 'sandbox') {
+    return { kind: 'sandbox', sandbox: policy.sandbox };
+  }
+  if (!isUrl) {
+    return { kind: 'shared' };
+  }
+  return policy.screen === 'row' ? { kind: 'sandbox', sandbox: policy.sandbox } : 'ask';
+}
+
+/** What the kind row promises, derived from the same rule that will be applied. */
+function describeTarget(policy: AddPolicy, isUrl: boolean): string {
+  const target = targetFor(policy, isUrl);
+  if (target === 'ask') {
+    return 'A domain points at one instance — you will choose which';
+  }
+  return target.kind === 'shared'
+    ? 'Saved for every sandbox — a site id means the same thing on each'
+    : `Saved for ${sandboxLabel(target.sandbox)} only`;
+}
+
 /**
  * Ask for one storefront: which kind, the value, then an optional name.
  *
- * @param sandbox the instance this is being added from, when there is one. Its hostname
- *   validates the value, and its name explains where a URL will be saved.
- * @returns the storefront, or undefined if the user backed out of any step.
+ * The destination is decided by `policy` and the kind chosen, and the rows say which is about
+ * to happen. It is returned alongside the storefront rather than re-derived by the caller —
+ * the three callers previously each inferred it differently, so two of them contradicted the
+ * text the user had just read.
+ *
+ * @returns the storefront and its destination, or undefined if the user backed out.
  */
-export async function promptForStorefront(sandbox?: Sandbox): Promise<Storefront | undefined> {
-  // The kind decides the scope, so the rows say so rather than leaving it to be discovered.
+export async function promptForStorefront(
+  policy: AddPolicy,
+): Promise<AddedStorefront | undefined> {
   const items: KindItem[] = [
     {
       label: '$(tag) Site id',
       description: 'RefArch',
-      detail: 'Saved for every sandbox — a site id means the same thing on each',
+      detail: describeTarget(policy, false),
       choice: 'id',
     },
     {
       label: '$(link) Full URL',
       description: 'https://shop.example.com',
-      detail:
-        sandbox === undefined
-          ? 'Opened exactly as entered — saved for every sandbox'
-          : `Saved for ${sandboxLabel(sandbox)} only — a domain points at one instance`,
+      detail: describeTarget(policy, true),
       choice: 'url',
     },
   ];
@@ -83,55 +130,58 @@ export async function promptForStorefront(sandbox?: Sandbox): Promise<Storefront
     return undefined;
   }
 
-  const entered =
-    picked.choice === 'id'
-      ? await vscode.window.showInputBox({
-          title: 'Add a storefront — site id',
-          prompt: 'The site id as it appears in Business Manager.',
-          placeHolder: 'RefArch',
-          validateInput: (value) => {
-            if (value.trim() === '') {
-              return 'Enter a site id.';
-            }
-            if (isStorefrontUrl(value)) {
-              return 'That looks like a URL. Go back and choose "Full URL" instead.';
-            }
-            // The message never quotes the value: this field takes free text (R13).
-            return /^[A-Za-z0-9_-]+$/.test(value.trim())
-              ? undefined
-              : 'A site id may only contain letters, digits, dash and underscore.';
-          },
-        })
-      : await vscode.window.showInputBox({
-          title: 'Add a storefront — URL',
-          prompt:
-            sandbox === undefined
-              ? 'The full address, including https://.'
-              : `The full address, including https://. Saved for ${sandboxLabel(sandbox)}, ` +
-                'since an alias resolves to one instance.',
-          placeHolder: 'https://shop.example.com',
-          validateInput: (value) => {
-            if (value.trim() === '') {
-              return 'Enter the storefront URL.';
-            }
-            return isStorefrontUrl(value)
-              ? undefined
-              : 'A storefront URL must begin with https:// or http://.';
-          },
-        });
+  const isUrl = picked.choice === 'url';
+  const entered = isUrl
+    ? await vscode.window.showInputBox({
+        title: 'Add a storefront — URL',
+        prompt: 'The full address, including https://.',
+        placeHolder: 'https://shop.example.com',
+        validateInput: (value) => {
+          if (value.trim() === '') {
+            return 'Enter the storefront URL.';
+          }
+          return isStorefrontUrl(value)
+            ? undefined
+            : 'A storefront URL must begin with https:// or http://.';
+        },
+      })
+    : await vscode.window.showInputBox({
+        title: 'Add a storefront — site id',
+        prompt: 'The site id as it appears in Business Manager.',
+        placeHolder: 'RefArch',
+        validateInput: (value) => {
+          if (value.trim() === '') {
+            return 'Enter a site id.';
+          }
+          if (isStorefrontUrl(value)) {
+            return 'That looks like a URL. Go back and choose "Full URL" instead.';
+          }
+          // The message never quotes the value: this field takes free text (R13).
+          return /^[A-Za-z0-9_-]+$/.test(value.trim())
+            ? undefined
+            : 'A site id may only contain letters, digits, dash and underscore.';
+        },
+      });
 
   if (entered === undefined) {
     return undefined;
   }
-
   const site = entered.trim();
 
-  // The builder is the final word; anything it rejects never reaches the list. Managing the
-  // shared list is not done from any one instance, so there is not always a hostname to build
-  // against — the field validation above has already had its say in that case.
-  if (sandbox !== undefined) {
+  let target = targetFor(policy, isUrl);
+  if (target === 'ask') {
+    const chosen = await chooseSandboxFor(policy.screen === 'shared' ? policy.sandboxes : []);
+    if (chosen === undefined) {
+      return undefined;
+    }
+    target = { kind: 'sandbox', sandbox: chosen };
+  }
+
+  // The builder is the final word; anything it rejects never reaches the list. Only a
+  // sandbox-bound storefront has a host to build against.
+  if (target.kind === 'sandbox') {
     try {
-      storefrontUrl(sandbox.hostname, site);
+      storefrontUrl(target.sandbox.hostname, site);
     } catch (error) {
       void vscode.window.showErrorMessage((error as Error).message);
       return undefined;
@@ -143,13 +193,32 @@ export async function promptForStorefront(sandbox?: Sandbox): Promise<Storefront
   const label = await vscode.window.showInputBox({
     title: 'Add a storefront — name it (optional)',
     prompt: 'What you call this storefront. Leave blank to show it as entered.',
-    placeHolder: picked.choice === 'url' ? 'US storefront' : '',
+    placeHolder: isUrl ? 'US storefront' : '',
   });
   if (label === undefined) {
     return undefined;
   }
 
-  return label.trim() === '' ? { site } : { site, label: label.trim() };
+  return {
+    storefront: label.trim() === '' ? { site } : { site, label: label.trim() },
+    target,
+  };
+}
+
+/** Ask which instance a domain belongs to. */
+async function chooseSandboxFor(sandboxes: Sandbox[]): Promise<Sandbox | undefined> {
+  const picked = await vscode.window.showQuickPick(
+    sandboxes.map((sandbox) => ({
+      label: sandboxLabel(sandbox),
+      description: sandbox.hostname,
+      sandbox,
+    })),
+    {
+      title: 'Add a storefront — which sandbox is this address for?',
+      placeHolder: 'An alias resolves to one instance, so it is saved on that entry',
+    },
+  );
+  return picked?.sandbox;
 }
 
 /** Describe a stored storefront for a list row. */
@@ -186,15 +255,26 @@ export interface StorefrontScope {
 }
 
 /**
+ * What one turn of the management screen decided.
+ *
+ * An addition carries its own destination, because on the shared screen a URL belongs to one
+ * instance rather than to the list being edited. Returning it rather than an array is what
+ * stops the caller re-deciding and contradicting what the user was told.
+ */
+export type ManageResult =
+  | { kind: 'add'; added: AddedStorefront }
+  | { kind: 'set'; sites: Storefront[] }
+  | { kind: 'clear' };
+
+/**
  * Add or remove storefronts.
  *
- * @returns the new list, or undefined if nothing changed. An empty array means "clear it",
- *   which the caller turns into removing the field entirely. `null` means "stop overriding
- *   and inherit the shared list again".
+ * @returns what to do, or undefined if the user backed out.
  */
 export async function manageStorefronts(
   scope: StorefrontScope,
-): Promise<Storefront[] | null | undefined> {
+  policy: AddPolicy,
+): Promise<ManageResult | undefined> {
   const { sites, shared, sandbox } = scope;
 
   const items: ManageItem[] = [
@@ -202,7 +282,7 @@ export async function manageStorefronts(
       label: '$(add) Add a storefront…',
       detail:
         sandbox === undefined
-          ? 'Available on every sandbox in your list'
+          ? 'A site id is shared; an address belongs to one sandbox'
           : `Adds to ${sandboxLabel(sandbox)} only`,
       action: 'add',
     },
@@ -241,22 +321,25 @@ export async function manageStorefronts(
   }
 
   if (picked.action === 'inherit') {
-    return null;
+    return { kind: 'clear' };
   }
 
   if (picked.action === 'add') {
-    const added = await promptForStorefront(sandbox);
+    const added = await promptForStorefront(policy);
     if (added === undefined) {
       return undefined;
     }
-    if (sites.some((existing) => existing.site === added.site)) {
+    if (sites.some((existing) => existing.site === added.storefront.site)) {
       void vscode.window.showInformationMessage('That storefront is already on this list.');
       return undefined;
     }
-    return [...sites, added];
+    return { kind: 'add', added };
   }
 
-  return sites.filter((storefront) => storefront.site !== picked.storefront?.site);
+  return {
+    kind: 'set',
+    sites: sites.filter((storefront) => storefront.site !== picked.storefront?.site),
+  };
 }
 
 function placeholderFor({ sites, shared, sandbox }: StorefrontScope): string {

@@ -91,20 +91,26 @@ async function askForValue(
     // comma-separated values would make removing one an editing exercise.
     //
     // Editing *this entry* is the deliberate way to give one instance its own storefronts, so
-    // anything done here is written to the entry — including the first addition, which is
-    // what turns an inheriting sandbox into an overriding one. The shared list is edited from
-    // the row's `⋯` menu instead.
-    const sites = await manageStorefronts({
-      sites: sandbox.sites ?? [],
-      shared: session.sites,
-      sandbox,
-    });
-    if (sites === undefined) {
+    // everything done here is written to the entry — a site id included, which is how you say
+    // "this site exists only on this box". The shared list is edited from the picker instead.
+    const result = await manageStorefronts(
+      { sites: sandbox.sites ?? [], shared: session.sites, sandbox },
+      { screen: 'sandbox', sandbox },
+    );
+    if (result === undefined) {
       return undefined;
     }
-    // `null` means "inherit again"; an empty list means the same thing, since an entry with
-    // no storefronts of its own is precisely one that falls back to the shared list.
-    return { sites: sites === null || sites.length === 0 ? null : sites };
+    if (result.kind === 'clear') {
+      return { sites: null };
+    }
+    const sites =
+      result.kind === 'add'
+        ? [...(sandbox.sites ?? []), result.added.storefront]
+        : result.sites;
+
+    // An empty list means this entry has nothing of its own, which is the same as not
+    // declaring any — so the key goes rather than being left as `"sites": []`.
+    return { sites: sites.length === 0 ? null : sites };
   }
 
   if (item.field === 'protected') {

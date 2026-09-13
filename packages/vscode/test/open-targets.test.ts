@@ -684,3 +684,99 @@ describe('storefronts are the project\u2019s, not the instance\u2019s', () => {
     expect(list.sites).toEqual(['RefArch']);
   });
 });
+
+describe('a storefront is written where the prompt said it would be', () => {
+  // Three screens add storefronts and each used to decide the destination for itself, so two
+  // of them contradicted the text the user had just read.
+
+  it('does not let the shared screen put one instance’s domain on every row', async () => {
+    // The failure this prevents: qa's row opening production.
+    const dir = makeWorkspace([
+      { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+      { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+    ]);
+    activateExtension();
+
+    responses.quickPickAccept.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Storefronts…')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Full URL')),
+    );
+    responses.inputBox.push('https://dev-shop.example.com');
+    // It asks which instance the address belongs to, rather than assuming every one.
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('dev')),
+    );
+    responses.inputBox.push('');
+    await runPicker();
+
+    const list = readList(dir);
+    expect(list.sites).toBeUndefined();
+    expect(list.sandboxes[0]?.sites).toEqual(['https://dev-shop.example.com']);
+    expect(list.sandboxes[1]?.sites).toBeUndefined();
+  });
+
+  it('keeps a site id added from the pencil on that sandbox, and says so', async () => {
+    // The pencil edits one entry, so everything added there belongs to it — including a site
+    // id. Previously the row promised "saved for every sandbox" and wrote it to the entry.
+    const dir = makeWorkspace(
+      [
+        { id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' },
+        { id: 'qa', hostname: 'abcd-002.dx.commercecloud.salesforce.com' },
+      ],
+      ['RefArch'],
+    );
+    activateExtension();
+
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('dev'));
+      return { item, button: item?.buttons?.[0] };
+    });
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === 'Storefronts'),
+    );
+    responses.quickPick.push((items: Array<{ label: string; detail?: string }>) => {
+      const add = items.find((item) => item.label.includes('Add a storefront'));
+      // The row says where it will go, and it is this sandbox.
+      expect(add?.detail).toContain('dev');
+      return add;
+    });
+    responses.quickPick.push((items: Array<{ label: string; detail?: string }>) => {
+      const siteId = items.find((item) => item.label.includes('Site id'));
+      expect(siteId?.detail).toContain('dev');
+      expect(siteId?.detail).not.toContain('every sandbox');
+      return siteId;
+    });
+    responses.inputBox.push('OnlyHere');
+    responses.inputBox.push('');
+    await runPicker();
+
+    const list = readList(dir);
+    expect(list.sites).toEqual(['RefArch']);
+    expect(list.sandboxes[0]?.sites).toEqual(['OnlyHere']);
+  });
+
+  it('writes shared storefronts to the file they were read from', async () => {
+    // Picking the file from a sandbox row wrote the team's list into a personal file, where
+    // the project list then shadowed it forever — the write vanished with no error.
+    const dir = makeWorkspace(
+      [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
+      ['RefArch', 'RefArchGlobal'],
+    );
+    activateExtension();
+
+    openMenu('dev', 'Open storefront');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Add a storefront')),
+    );
+    enterStorefront('Site id', 'RefArchUK');
+    await runPicker();
+
+    // Back in the same file, and readable again.
+    expect(readList(dir).sites).toEqual(['RefArch', 'RefArchGlobal', 'RefArchUK']);
+  });
+});

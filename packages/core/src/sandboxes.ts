@@ -80,6 +80,15 @@ export interface SandboxList {
    * forgot.
    */
   sites: Storefront[];
+  /**
+   * The file `sites` was read from, when any were found.
+   *
+   * Writers need this. Shared storefronts resolve project-over-personal, but a writer that
+   * picked its file from a *sandbox row* would write the team's list into a personal file, or
+   * a personal list into the committed one — and in the first case the write then disappears,
+   * because the project list still wins on the next read.
+   */
+  sitesFile?: string;
   problems: SandboxListProblem[];
 }
 
@@ -284,7 +293,12 @@ function parseSandboxList(
       problems.push({ file, message }),
     ) ?? [];
 
-  return { sandboxes, sites: shared, problems };
+  return {
+    sandboxes,
+    sites: shared,
+    ...(shared.length === 0 ? {} : { sitesFile: file }),
+    problems,
+  };
 }
 
 /**
@@ -417,10 +431,18 @@ export function loadSandboxes(options: LoadSandboxesOptions = {}): SandboxList {
   ];
 
   // Shared storefronts follow the same precedence as entries: the committed list is the
-  // team's answer, and a personal one fills in only when the project has not spoken.
-  const sites = project.sites.length > 0 ? project.sites : user.sites;
+  // team's answer, and a personal one fills in only when the project has not spoken. The file
+  // travels with them so a writer cannot put them somewhere they will not be read from.
+  const fromProject = project.sites.length > 0;
+  const sites = fromProject ? project.sites : user.sites;
+  const sitesFile = fromProject ? project.sitesFile : user.sitesFile;
 
-  return { sandboxes: merged, sites, problems: [...project.problems, ...user.problems] };
+  return {
+    sandboxes: merged,
+    sites,
+    ...(sitesFile === undefined ? {} : { sitesFile }),
+    problems: [...project.problems, ...user.problems],
+  };
 }
 
 /**

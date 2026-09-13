@@ -46,6 +46,8 @@ export type Session =
       sandboxes: Sandbox[];
       /** Storefronts shared by every sandbox in the list. */
       sites: Storefront[];
+      /** The list file those came from, so a write goes where the read came from. */
+      sitesFile?: string;
       /** Problems found in the sandbox lists, surfaced on demand rather than as popups. */
       problems: string[];
       exposure: DwJsonExposure;
@@ -113,6 +115,7 @@ export function readSession(): Session {
     dwJson,
     sandboxes: list.sandboxes,
     sites: list.sites,
+    ...(list.sitesFile === undefined ? {} : { sitesFile: list.sitesFile }),
     problems: list.problems.map((problem) => problem.message),
     exposure: checkDwJsonExposure(located.path),
   };
