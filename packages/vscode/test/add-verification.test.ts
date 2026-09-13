@@ -144,7 +144,7 @@ describe('when a saved entry does not appear in the list', () => {
     responses.inputBox.push('efgh-009', 'ghost', '', 'first.last@example.com', '');
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
     responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Choose a location')),
+      items.find((item) => item.label.includes('Somewhere else')),
     );
 
     await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
@@ -157,5 +157,32 @@ describe('when a saved entry does not appear in the list', () => {
     expect(warning).toContain('does not appear in your sandbox list');
     expect(warning).toContain('my-sandboxes.json');
     expect(shown.statusMessages.join(' ')).not.toContain('Added');
+  });
+});
+
+describe('choosing where a sandbox is saved', () => {
+  it('says who will see it, not just where the file goes', async () => {
+    // Naming the places without saying what follows from them left the choice to guesswork,
+    // and the wrong guess puts a new file in a team's repository.
+    makeWorkspace();
+    activateExtension();
+
+    responses.inputBox.push('efgh-009', 'scratch', '', 'first.last@example.com', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push(
+      (items: Array<{ label: string; description?: string; detail?: string }>) => {
+        const personal = items.find((item) => item.label.includes('Personal'));
+        const project = items.find((item) => item.label.includes('This project'));
+
+        expect(personal?.description).toBe('every project');
+        expect(personal?.detail).toContain('only for you');
+        expect(project?.description).toBe('this project only');
+        // The consequence somebody cannot guess: it turns up in their source control.
+        expect(project?.detail).toContain('source-control');
+        return personal;
+      },
+    );
+
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
   });
 });

@@ -58,6 +58,13 @@ one. `dev-shop.example.com` is now accepted and stored with the scheme, and the 
 what it will save while you type rather than rewriting your input silently. A scheme or path
 you type yourself is kept as entered.
 
+**"Where should it be saved?" says what follows from each answer.** The rows named the two
+places — Personal and This project — without saying what that meant, so the choice came down
+to guesswork, and the wrong guess is the one that puts a new file in a team's repository. Each
+row now says who will see it: every project on your machine and only you, or this project and
+your team if you commit it. The project row also says the thing nobody can guess — that it will
+otherwise sit in their source-control changes.
+
 **The first run is no longer the worst moment in the product.** Opening a project with a
 `dw.json` and nothing saved used to show a question mark meaning "this may have been edited by
 hand" — an accusation aimed at somebody who had never used the tool — then a picker that did

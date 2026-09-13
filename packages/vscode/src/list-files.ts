@@ -46,28 +46,41 @@ export async function chooseListFile(
   const configured = configuredUserListPath();
   const personal = personalListPath();
 
+  // Each row answers the two questions somebody actually has: where does this live, and who
+  // else will see it. Naming the places without saying what follows from them left the choice
+  // to guesswork, and the wrong guess is the one that puts a new file in a team's repository.
   const items: DestinationItem[] = [
     {
       label: '$(person) Personal',
+      description: 'every project',
       detail:
         configured === undefined
-          ? 'Your home directory — available in every project'
-          : `Your chosen location — ${configured}`,
+          ? 'Kept in your home folder. Appears in every project on this machine, and only for you'
+          : `Kept at ${configured}. Appears in every project on this machine, and only for you`,
       file: personal,
     },
     {
       label: '$(folder) This project',
-      detail: 'Next to dw.json — commit it to share with your team',
+      description: 'this project only',
+      detail:
+        'Kept beside dw.json. Only this project shows it — commit it to share with your team, ' +
+        'or it will sit in your source-control changes',
       file: projectSandboxListPath(session.projectDir),
     },
     {
-      label: '$(file-directory) Choose a location…',
-      detail: 'Pick where to keep your personal list, and remember it',
+      label: '$(file-directory) Somewhere else…',
+      description: 'a path you choose',
+      detail: 'Replaces the personal location — for a home directory on a network share, say',
       choose: true,
     },
   ];
 
-  const picked = await vscode.window.showQuickPick(items, { title });
+  const picked = await vscode.window.showQuickPick(items, {
+    title,
+    placeHolder: 'Who should see these sandboxes?',
+    matchOnDescription: true,
+    matchOnDetail: true,
+  });
   if (picked === undefined) {
     return undefined;
   }
@@ -76,7 +89,7 @@ export async function chooseListFile(
   }
 
   const chosen = await vscode.window.showSaveDialog({
-    title: 'Where should your sandbox list be kept?',
+    title: 'Where should your personal sandbox list be kept?',
     defaultUri: vscode.Uri.file(personal),
     filters: { JSON: ['json'] },
     saveLabel: 'Use this location',

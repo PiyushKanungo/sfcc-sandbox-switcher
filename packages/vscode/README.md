@@ -88,8 +88,20 @@ The extension ships with an empty list and no bundled hostnames.
 }
 ```
 
-Project list: `sandboxes.json` next to `dw.json`, committed. Personal list:
-`~/.dw-json-manager/sandboxes.json`. Project entries win on id collision.
+Two places a sandbox can be saved, and the extension asks which you want:
+
+| | Where it lives | Who sees it |
+|---|---|---|
+| **Personal** | `~/.dw-json-manager/sandboxes.json` | every project on your machine, and only you |
+| **This project** | `sandboxes.json` beside `dw.json` | this project only — your team too, if you commit it |
+
+Project entries win on an id collision, so a team default cannot be silently shadowed by
+something on your machine.
+
+If your team has not adopted this extension, a project list will show up in everyone's source
+control as an untracked file. Either commit it, or hide it from git for yourself alone by
+adding `sandboxes.json` to `.git/info/exclude` — that file is local to your clone and is never
+shared.
 
 ## Finding things
 
