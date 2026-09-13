@@ -2,11 +2,21 @@
 
 ## 0.5.1
 
-**Clearer wording when updating a password.** The option said "enter the new password once and
-apply it to several sandboxes now" and then asked which sandbox — describing the last step as
-though it were the first. It now says what it does: set a password for one sandbox, or for
-every sandbox sharing its account. The flow itself is unchanged, since both answers are the
-right one for somebody.
+**Updating a password asks what changed, not where to start.** It used to open with "which
+sandbox?" and only afterwards ask how far to apply the answer — which put the mechanical
+question first and, for a team that uses one Business Manager account everywhere, asked
+something with no meaningful answer: you picked an instance arbitrarily and then widened it
+back out.
+
+It now opens with what changed — the password for an account, or one sandbox on its own. The
+common case is two questions instead of four, and picking a single instance is still there for
+sandboxes whose passwords have diverged.
+
+The option that applied one password across *different* usernames is gone. It was right for
+nobody except by coincidence, and it made overwriting a working credential with one that cannot
+authenticate a single keystroke away.
+
+Nothing is written until the password itself is entered, as before.
 
 **Open the storefront and the logs, not just Business Manager.** Both are on the `⋯` menu of
 each sandbox row, and both act on that row rather than on whichever instance you are pointed

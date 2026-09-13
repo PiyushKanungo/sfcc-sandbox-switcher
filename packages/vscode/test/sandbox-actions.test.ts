@@ -214,17 +214,17 @@ describe('the title-bar key', () => {
     await secrets.store(account('abcd-001'), 'expired');
 
     responses.quickPickTitleButton.push(true);
-    // The key opens a chooser first, then the update flow.
+    // The key opens a chooser first, then the update flow: what changed, then the password.
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Update password')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Just one sandbox')),
     );
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('dev')),
     );
     responses.inputBox.push('rotated');
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Just this sandbox')),
-    );
 
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 

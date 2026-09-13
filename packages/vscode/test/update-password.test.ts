@@ -5,6 +5,9 @@
  * fixed cycle, so the realistic alternative to this command is retyping the same password
  * once per instance — or keeping it in a text file to get through the chore, which is the
  * behaviour this extension exists to remove.
+ *
+ * The flow asks what changed rather than which sandbox to start from, so the tests are written
+ * the same way: pick an account, or pick the sandbox row and then the instance.
  */
 
 import * as fs from 'fs';
@@ -61,26 +64,37 @@ function activateExtension(): TestSecretStorage {
   return secrets;
 }
 
-/** Choose "Update password…" from the chooser the command now opens with. */
+/** Choose "Update password…" from the chooser the command opens with. */
 function chooseUpdate(): void {
   responses.quickPick.push((items: Array<{ label: string }>) =>
     items.find((item) => item.label.includes('Update password')),
   );
 }
 
-/** Pick the sandbox by id, then the scope option whose label contains `scope`. */
-function drive(sandboxId: string, password: string, scope?: string): void {
+/** Answer "what changed?" with the account row for `username`, then type the password. */
+function driveAccount(username: string, password: string): void {
   chooseUpdate();
-  responses.quickPick.push((items: Array<{ description?: string; label: string }>) =>
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes(username)),
+  );
+  responses.inputBox.push(password);
+}
+
+/** Answer "what changed?" with "Just one sandbox…", pick `sandboxId`, then type the password. */
+function driveSandbox(sandboxId: string, password: string): void {
+  chooseUpdate();
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes('Just one sandbox')),
+  );
+  responses.quickPick.push((items: Array<{ label: string }>) =>
     items.find((item) => item.label.includes(sandboxId)),
   );
   responses.inputBox.push(password);
-  if (scope !== undefined) {
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes(scope)),
-    );
-  }
 }
+
+const run = async (): Promise<void> => {
+  await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+};
 
 beforeEach(() => {
   resetMock();
@@ -94,23 +108,8 @@ afterAll(() => {
   }
 });
 
-describe('updating one sandbox', () => {
-  it('changes only the chosen instance', async () => {
-    makeWorkspace(SANDBOXES);
-    const secrets = activateExtension();
-    await secrets.store(account(SHARED_USER, 'abcd-001'), 'expired-password');
-    await secrets.store(account(SHARED_USER, 'abcd-002'), 'expired-password');
-
-    drive('qa', 'rotated', 'Just this sandbox');
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
-
-    expect(secrets.secrets.get(account(SHARED_USER, 'abcd-002'))).toBe('rotated');
-    expect(secrets.secrets.get(account(SHARED_USER, 'abcd-001'))).toBe('expired-password');
-  });
-});
-
-describe('updating every sandbox on one account', () => {
-  it('rotates them together but leaves other accounts alone', async () => {
+describe('updating an account', () => {
+  it('rotates every sandbox on it but leaves other accounts alone', async () => {
     // The case this command exists for: one Business Manager login, several instances,
     // a password that expires on a schedule.
     makeWorkspace(SANDBOXES);
@@ -119,8 +118,8 @@ describe('updating every sandbox on one account', () => {
     await secrets.store(account(SHARED_USER, 'abcd-002'), 'expired-password');
     await secrets.store(account(OTHER_USER, 'efgh-003'), 'someone-elses-password');
 
-    drive('qa', 'rotated', `Every sandbox using ${SHARED_USER}`);
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    driveAccount(SHARED_USER, 'rotated');
+    await run();
 
     expect(secrets.secrets.get(account(SHARED_USER, 'abcd-001'))).toBe('rotated');
     expect(secrets.secrets.get(account(SHARED_USER, 'abcd-002'))).toBe('rotated');
@@ -133,10 +132,54 @@ describe('updating every sandbox on one account', () => {
     const secrets = activateExtension();
     await secrets.store(account(SHARED_USER, 'abcd-001'), 'expired-password');
 
-    drive('dev', 'rotated', `Every sandbox using ${SHARED_USER}`);
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    driveAccount(SHARED_USER, 'rotated');
+    await run();
 
     expect(secrets.secrets.get(account(SHARED_USER, 'abcd-002'))).toBe('rotated');
+  });
+
+  it('takes two questions to rotate a shared account', async () => {
+    // The common case, and the reason the flow asks what changed rather than where to start:
+    // the account row, then the password.
+    makeWorkspace(SANDBOXES);
+    activateExtension();
+
+    driveAccount(SHARED_USER, 'rotated');
+    await run();
+
+    // Everything queued was consumed, and nothing more was asked for.
+    expect(responses.quickPick).toHaveLength(0);
+    expect(responses.inputBox).toHaveLength(0);
+  });
+});
+
+describe('updating one sandbox', () => {
+  it('changes only the chosen instance', async () => {
+    // Sandboxes whose passwords have diverged are why this option survives; it is simply no
+    // longer the compulsory first step.
+    makeWorkspace(SANDBOXES);
+    const secrets = activateExtension();
+    await secrets.store(account(SHARED_USER, 'abcd-001'), 'expired-password');
+    await secrets.store(account(SHARED_USER, 'abcd-002'), 'expired-password');
+
+    driveSandbox('qa', 'rotated');
+    await run();
+
+    expect(secrets.secrets.get(account(SHARED_USER, 'abcd-002'))).toBe('rotated');
+    expect(secrets.secrets.get(account(SHARED_USER, 'abcd-001'))).toBe('expired-password');
+  });
+});
+
+describe('one sandbox in the whole list', () => {
+  it('goes straight to the password, because both answers would mean the same thing', async () => {
+    makeWorkspace([SANDBOXES[0]]);
+    const secrets = activateExtension();
+
+    chooseUpdate();
+    responses.inputBox.push('rotated');
+    await run();
+
+    expect(secrets.secrets.get(account(SHARED_USER, 'abcd-001'))).toBe('rotated');
   });
 });
 
@@ -148,8 +191,8 @@ describe('the instance you are currently on', () => {
     const secrets = activateExtension();
     await secrets.store(account(SHARED_USER, 'abcd-001'), 'expired-password');
 
-    drive('dev', 'rotated', 'Just this sandbox');
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    driveSandbox('dev', 'rotated');
+    await run();
 
     const written = fs.readFileSync(path.join(dir, 'dw.json'), 'utf8');
     expect(written).toContain('"password": "rotated"');
@@ -158,13 +201,24 @@ describe('the instance you are currently on', () => {
     expect(written).toContain('"code-version": "version1"');
   });
 
+  it('is covered when its account is rotated as a whole', async () => {
+    const dir = makeWorkspace(SANDBOXES);
+    const secrets = activateExtension();
+    await secrets.store(account(SHARED_USER, 'abcd-001'), 'expired-password');
+
+    driveAccount(SHARED_USER, 'rotated');
+    await run();
+
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('"password": "rotated"');
+  });
+
   it('leaves dw.json alone when a different instance is updated', async () => {
     const dir = makeWorkspace(SANDBOXES);
     const secrets = activateExtension();
     await secrets.store(account(SHARED_USER, 'abcd-002'), 'expired-password');
 
-    drive('qa', 'rotated', 'Just this sandbox');
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    driveSandbox('qa', 'rotated');
+    await run();
 
     expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain(
       '"password": "expired-password"',
@@ -184,7 +238,7 @@ describe('when there is nothing to update', () => {
     );
 
     chooseUpdate();
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    await run();
 
     expect(mock.shown.information.join(' ')).toContain('No sandbox has a username');
     expect(secrets.secrets.size).toBe(0);
@@ -198,8 +252,8 @@ describe('no password is ever echoed', () => {
     const secrets = activateExtension();
     await secrets.store(account(SHARED_USER, 'abcd-001'), 'expired-password');
 
-    drive('dev', CANARY, 'Just this sandbox');
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    driveAccount(SHARED_USER, CANARY);
+    await run();
 
     const everythingShown = [
       ...mock.shown.information,

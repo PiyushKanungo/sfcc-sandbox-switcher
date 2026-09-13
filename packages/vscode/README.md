@@ -165,10 +165,14 @@ Most teams authenticate to every sandbox with one Business Manager account, and 
 employers expire it on a schedule. The key in the picker's title bar offers two ways through
 that, because they fail differently rather than because one is better.
 
-**Update password** asks which sandbox's password changed, takes the new one, and then asks how
-far to apply it — just that sandbox, or every sandbox sharing its Business Manager account. If
-your team uses one account everywhere, that second answer makes a rotation a single prompt; if
-each instance has its own password, the first answer keeps it to the one that changed.
+**Update password** asks what changed: the password for a Business Manager account, or one
+sandbox on its own. A password belongs to an account rather than to an instance, so that is what
+it names — if your team uses one account everywhere, rotating it is two questions, the account
+and the new password. Sandboxes whose passwords have diverged are what the single-sandbox answer
+is for. Each account row says how many instances it covers before you commit to it.
+
+There is deliberately no "apply this to everything" spanning several accounts: one password
+across different logins is right for nobody except by coincidence.
 
 If the sandbox you are currently on is among those updated, `dw.json` is updated too, so
 uploads keep working without switching away and back. The catch is that it stores whatever you

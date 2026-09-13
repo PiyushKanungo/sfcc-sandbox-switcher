@@ -214,6 +214,11 @@ describe('abandoning a password update', () => {
     await secrets.store(ACCOUNT_DEV, 'original-password');
     const before = snapshot(dir, secrets);
 
+    // Chooser, then "the password for <account>", then walk away from the password itself —
+    // the last question, and so the only one that writes anything.
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Update password')),
+    );
     responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
     responses.inputBox.push(undefined);
 
@@ -222,8 +227,7 @@ describe('abandoning a password update', () => {
     expect(snapshot(dir, secrets)).toBe(before);
   });
 
-  it('writes nothing when the scope question is dismissed', async () => {
-    // Scope is asked after the password precisely so this leaves nothing half-applied.
+  it('writes nothing when the sandbox question is dismissed', async () => {
     const dir = makeWorkspace();
     const secrets = activateExtension();
     await secrets.store(ACCOUNT_DEV, 'original-password');
@@ -232,8 +236,22 @@ describe('abandoning a password update', () => {
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Update password')),
     );
-    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.inputBox.push('rotated-password');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Just one sandbox')),
+    );
+    responses.quickPick.push(undefined);
+
+    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+
+    expect(snapshot(dir, secrets)).toBe(before);
+  });
+
+  it('writes nothing when the chooser itself is dismissed', async () => {
+    const dir = makeWorkspace();
+    const secrets = activateExtension();
+    await secrets.store(ACCOUNT_DEV, 'original-password');
+    const before = snapshot(dir, secrets);
+
     responses.quickPick.push(undefined);
 
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
