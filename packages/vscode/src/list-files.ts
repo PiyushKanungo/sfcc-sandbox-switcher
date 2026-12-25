@@ -217,7 +217,6 @@ export async function chooseListFile(
   // else will see it. Naming the places without saying what follows from them left the choice
   // to guesswork, and the wrong guess is the one that puts a new file in a team's repository.
   const render = (): void => {
-    const configured = configuredUserListPath();
     picker.items = [
       {
         label: '$(person) Personal',
