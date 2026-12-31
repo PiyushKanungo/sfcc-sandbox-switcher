@@ -17,6 +17,7 @@ import {
   shortenHostname,
 } from '@dw-json-manager/core';
 import type { Session } from './session';
+import { knownUsername } from './usernames';
 
 export type Ready = Session & { kind: 'ready' };
 
@@ -33,6 +34,8 @@ export interface SignInTarget {
   username: string;
   /** Where the password is filed; the key is filed beside it. */
   account: string;
+  /** Nobody has said who signs in here, so this is who signs in to the sandbox in use. */
+  assumed?: true;
 }
 
 function keyAccount(account: string): string {
@@ -110,8 +113,14 @@ export function signInTargets(session: Ready): SignInTarget[] {
     });
   }
   return sandboxes.map((sandbox) => {
-    const username = sandbox.username ?? session.username ?? '';
-    return { sandbox, username, account: credentialAccount(username, sandbox.hostname) };
+    const known = knownUsername(sandbox, session);
+    const username = known ?? session.username ?? '';
+    return {
+      sandbox,
+      username,
+      account: credentialAccount(username, sandbox.hostname),
+      ...(known === undefined && username !== '' ? { assumed: true as const } : {}),
+    };
   });
 }
 

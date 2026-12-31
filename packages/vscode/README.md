@@ -82,7 +82,7 @@ Open the Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on macOS) and type `S
 | **SFCC Sandbox: Open Logs** | Open the active sandbox's WebDAV log directory |
 | **SFCC Sandbox: Forget Stored Password or Key for Active Sandbox** | Remove what is stored for the active sandbox from the keychain |
 | **SFCC Sandbox: Connect AI Tools** | Choose which AI tools can check and switch your sandbox, or disconnect them |
-| **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report. Hostnames and usernames are redacted, and passwords and keys are never included |
+| **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report. Hostnames, usernames and code versions are redacted, and passwords and keys are never included |
 
 ## Settings
 

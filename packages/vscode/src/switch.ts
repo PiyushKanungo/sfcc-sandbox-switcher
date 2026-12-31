@@ -36,6 +36,12 @@ import { type Session, readSession } from './session';
 import { type NewSignIn, askForSignIn, askPasswordOrKey } from './sign-in-actions';
 import { type SignInTarget, saveKey, signInFor, signInTargets } from './sign-ins';
 import { forgetTemporary, isTemporary, usualUsername } from './temporary';
+import {
+  askForUsername,
+  rememberUsername,
+  rememberedUsername,
+  usernameWithSignIn,
+} from './usernames';
 
 /**
  * A switch an AI tool asked for, through the `sandbox` command.
@@ -337,10 +343,15 @@ function needsPerson(name: string, what: string): NotSwitched {
   );
 }
 
-/** Resolve the username for a target, falling back to the current file, then asking (R7). */
+/**
+ * Resolve the username for a target, asking when it is not known (R7).
+ *
+ * The one of the sandbox being left is only suggested: it can be a different person's.
+ */
 async function resolveUsername(
   target: SwitchTarget,
   session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
   forAi: boolean,
 ): Promise<string | undefined> {
   if (target.kind === 'sandbox' && target.sandbox.username !== undefined) {
@@ -352,36 +363,19 @@ async function resolveUsername(
   const written = readConfigEntries(session.dwJson).find(
     (entry) => entry.hostname === hostname && entry.username !== undefined,
   );
-  const current = written?.username ?? usualUsername(session);
-  if (current !== undefined) {
-    return current;
+  const known =
+    written?.username ??
+    (hostname === session.hostname ? usualUsername(session) : undefined) ??
+    rememberedUsername(hostname) ??
+    (await usernameWithSignIn(hostname, session, secrets));
+  if (known !== undefined) {
+    return known;
   }
 
   if (forAi) {
     throw needsPerson(hostname, 'has no username');
   }
-
-  // Offered rather than asked for when every entry agrees: a team on one Business Manager
-  // account has already told us the answer three times over.
-  const known = [
-    ...new Set(
-      session.sandboxes
-        .map((sandbox) => sandbox.username)
-        .filter((name): name is string => name !== undefined && name !== ''),
-    ),
-  ];
-
-  return vscode.window.showInputBox({
-    title: `Business Manager username for ${shortenHostname(hostname)}`,
-    prompt: 'Used to look up the stored password for this instance.',
-    placeHolder: 'first.last@example.com',
-    ...(known.length === 1 ? { value: known[0] } : {}),
-    // Pinned open for the same reason as the password prompt that follows it: this is
-    // mid-switch, and clicking away to look the username up would abandon the whole flow.
-    ignoreFocusOut: true,
-    validateInput: (value) =>
-      value.trim() === '' ? 'Enter the Business Manager username.' : undefined,
-  });
+  return askForUsername(hostname, session);
 }
 
 /**
@@ -635,7 +629,7 @@ export async function switchTo(
     }
   }
 
-  const username = await resolveUsername(target, session, isForAi);
+  const username = await resolveUsername(target, session, secrets, isForAi);
   if (username === undefined || username === '') {
     return undefined;
   }
@@ -704,6 +698,20 @@ export async function switchTo(
     await uploads.during(prepared.write, readSession);
   }
 
+  // Both of them: the file is about to be the only place that knew the one being left.
+  const leaving = usualUsername(session);
+  if (
+    session.hostname !== undefined &&
+    session.hostname !== hostname &&
+    leaving !== undefined &&
+    session.active?.username === undefined &&
+    !isTemporary(session, 'hostname')
+  ) {
+    rememberUsername(session.hostname, leaving);
+  }
+  if (sandbox.username === undefined) {
+    rememberUsername(hostname, username);
+  }
   forgetTemporary(session);
 
   // Only now, with the switch actually done, is the credential worth keeping. Storing it
@@ -740,13 +748,18 @@ export async function applyEdit(
     return 'not-needed';
   }
   const fresh = readSession();
-  const updated =
+  const listed =
     fresh.kind === 'ready'
       ? fresh.sandboxes.find((s) => s.id === edited.id && s.source === edited.source)
       : undefined;
-  if (updated === undefined) {
+  if (listed === undefined) {
     return 'not-needed';
   }
+  // One for a team's list is remembered on this computer instead of being written there.
+  const updated: Sandbox =
+    typeof changes.username === 'string' && listed.username === undefined
+      ? { ...listed, username: changes.username.trim() }
+      : listed;
 
   const top = readTopLevel(session.dwJson);
   const username = top?.username ?? session.username;
@@ -763,6 +776,15 @@ export async function applyEdit(
   };
   if (!movesSignIn && Object.keys(details).length === 0) {
     return 'not-needed';
+  }
+
+  // A corrected address is still the same sandbox, so the same person signs in to it.
+  if (
+    updated.hostname !== edited.hostname &&
+    updated.username === undefined &&
+    username !== undefined
+  ) {
+    rememberUsername(updated.hostname, username);
   }
 
   // A different address or username needs a different password, so it is a switch in all but

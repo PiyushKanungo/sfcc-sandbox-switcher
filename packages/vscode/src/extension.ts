@@ -28,6 +28,7 @@ import { type Session, readSession } from './session';
 import { SignInPage } from './sign-in-page';
 import { StatusBar } from './status-bar';
 import { rememberTemporaryIn } from './temporary';
+import { rememberUsernamesIn } from './usernames';
 
 /** Debounce for filesystem events, which arrive in bursts when a tool rewrites a file. */
 const REFRESH_DEBOUNCE_MS = 150;
@@ -39,6 +40,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(statusBar, diagnosticsChannel);
 
   rememberTemporaryIn(context.workspaceState);
+  rememberUsernamesIn(context.globalState);
   const handEdits = new HandEdits(secrets, () => uploads, () => refresh());
   const uploads: ProphetUploads = new ProphetUploads(undefined, (written) => handEdits.accept(written));
 
@@ -51,7 +53,7 @@ export function activate(context: vscode.ExtensionContext): void {
     secrets,
     uploads,
   });
-  context.subscriptions.push(aiRequests);
+  context.subscriptions.push(aiRequests, uploads);
 
   let session: Session = { kind: 'none' };
   let refreshTimer: NodeJS.Timeout | undefined;
@@ -140,6 +142,9 @@ export function activate(context: vscode.ExtensionContext): void {
         statusBar.applyConfiguration();
         refresh();
       }
+      if (event.affectsConfiguration('extension.prophet.upload.enabled')) {
+        void uploads.watch(readSession);
+      }
     }),
   );
 
@@ -212,6 +217,8 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   refresh();
+  // Prophet starts uploading as soon as a window opens, when it is set to.
+  void uploads.watch(readSession);
 }
 
 export function deactivate(): void {

@@ -117,8 +117,7 @@ function validateId(value: string): string | undefined {
 
 /** Collect the details for a new sandbox and save it to the chosen list. */
 export async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
-  // Adopted rather than asked for when dw.json already has one, which is the common case —
-  // the switch flow falls back to exactly this value anyway, so asking changes nothing.
+  // Not asked for when dw.json already has one: the first switch asks, with that one suggested.
   const knownUsername = session.username;
 
   // Spelled out rather than "1/6", which reads as though it were counting sandboxes rather
@@ -250,8 +249,11 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       id,
       hostname,
       ...(label === '' ? {} : { label }),
-      // One they typed themselves is kept: they were told who would see it.
-      ...(username === '' || (knownUsername !== undefined && isShared(destination.file, session))
+      // One they typed themselves is kept: they were told who would see it. The one of another
+      // sandbox is only a guess, so the first switch asks and suggests it.
+      ...(username === '' ||
+      (knownUsername !== undefined &&
+        (hostname !== session.hostname || isShared(destination.file, session)))
         ? {}
         : { username }),
       ...(codeVersion === '' ? {} : { codeVersion }),

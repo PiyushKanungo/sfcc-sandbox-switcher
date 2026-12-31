@@ -39,7 +39,7 @@ import {
 } from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
-const NO_WAIT = { address: 0, details: 0, poll: 10, finish: 1000 };
+const NO_WAIT = { begin: 0, address: 0, details: 0, poll: 10, finish: 1000 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const LIST = [

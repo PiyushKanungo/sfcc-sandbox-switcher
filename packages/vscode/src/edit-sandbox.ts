@@ -15,12 +15,13 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { PROTECTED_DETAIL, offerToAdd } from './add-sandbox';
-import { listFileFor } from './list-files';
+import { isShared, listFileFor } from './list-files';
 import { promptForAliases } from './storefronts';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
 import { applyEdit } from './switch';
+import { forgetUsername, rememberUsername, rememberedUsername } from './usernames';
 
 /** What is needed to carry an edit through to `dw.json`. */
 export interface EditContext {
@@ -62,7 +63,7 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
     {
       field: 'username',
       label: 'Username',
-      description: shown(sandbox.username),
+      description: shown(sandbox.username ?? rememberedUsername(sandbox.hostname)),
       detail: 'Business Manager username for this instance',
       clearable: true,
     },
@@ -155,7 +156,7 @@ async function askForValue(
       ? sandbox.label
       : item.field === 'codeVersion'
         ? sandbox.codeVersion
-        : sandbox.username;
+        : (sandbox.username ?? rememberedUsername(sandbox.hostname));
 
   const entered = await vscode.window.showInputBox({
     title: `${name} — ${item.label.toLowerCase()}`,
@@ -238,9 +239,17 @@ export async function editSandboxEntry(
   }
 
   const file = listFileFor(sandbox, session);
+  // The team's list is not the place for one person's username.
+  const username =
+    typeof changes.username === 'string' &&
+    sandbox.username === undefined &&
+    isShared(file, session)
+      ? changes.username.trim()
+      : undefined;
   try {
-    const updated = updateSandbox(file, sandbox.id, changes);
-    if (!updated) {
+    if (username !== undefined) {
+      rememberUsername(sandbox.hostname, username);
+    } else if (!updateSandbox(file, sandbox.id, changes)) {
       void vscode.window.showWarningMessage(
         `"${sandbox.id}" could not be found in its list file. It may have been edited elsewhere.`,
       );
@@ -249,6 +258,11 @@ export async function editSandboxEntry(
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not update sandbox: ${(error as Error).message}`);
     return false;
+  }
+
+  // Cleared means "ask me again", which a remembered one would prevent.
+  if (changes.username === null) {
+    forgetUsername(sandbox.hostname);
   }
 
   const name = sandboxLabel(sandbox);

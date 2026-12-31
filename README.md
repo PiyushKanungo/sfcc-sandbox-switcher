@@ -48,6 +48,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 | `packages/core` | `dw.json` editing and sandbox lists, independent of VS Code |
 | `schemas` | JSON Schema for `sandboxes.json` |
 | `docs/guide.md` | User guide |
+| `docs/release-test.md` | What to check by hand before a big release |
 | `docs/PRD.md` | Product requirements and design decisions |
 
 ## Development
