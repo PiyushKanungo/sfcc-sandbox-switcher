@@ -26,6 +26,7 @@ import {
   type Storefront,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { listFileFor } from './list-files';
 import { removeSandboxEntry } from './remove-sandbox';
@@ -56,7 +57,7 @@ function usernameFor(
 ): string | undefined {
   const username =
     sandbox.username ??
-    (typeof session.dwJson.username === 'string' ? session.dwJson.username : undefined);
+    session.username;
   return username === undefined || username === '' ? undefined : username;
 }
 
@@ -233,6 +234,7 @@ async function forgetPassword(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
 ): Promise<boolean> {
   const username = usernameFor(sandbox, session);
   if (username === undefined) {
@@ -257,6 +259,7 @@ async function forgetPassword(
     secrets,
     `Forgot the stored password for ${sandboxLabel(sandbox)}.`,
     [sandbox.hostname],
+    uploads,
   );
   return false;
 }
@@ -282,6 +285,7 @@ export async function showSandboxActions(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
 ): Promise<ActionOutcome> {
   const items: ActionItem[] = [
     {
@@ -310,7 +314,7 @@ export async function showSandboxActions(
     {
       label: '$(circle-slash) Forget stored password',
       detail: 'You will be asked for it the next time you switch here',
-      run: () => forgetPassword(sandbox, session, secrets),
+      run: () => forgetPassword(sandbox, session, secrets, uploads),
     },
     {
       label: '$(trash) Remove from list',

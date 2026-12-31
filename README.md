@@ -11,7 +11,7 @@ improvises the same workaround: a text file of hostnames and passwords, copy-pas
 they switch.
 
 The typing is the annoyance. The expense is *not knowing which sandbox you are on*. Prophet
-uploads on save, silently, to whatever `dw.json` last said — so a developer who switched on
+uploads on save, silently, to whichever sandbox it started with — so a developer who switched on
 Friday and forgot will quietly deploy onto the wrong instance on Monday. This tool is a
 guardrail against that, which happens to also save the typing.
 
@@ -45,7 +45,8 @@ every setting, and how storefronts are configured.
 
 It does **not** upload cartridges, debug, or tail logs — [Prophet
 Debugger](https://marketplace.visualstudio.com/items?itemName=SqrTT.prophet) owns those and
-does them well. This works alongside it.
+does them well. This works alongside it, and alongside Salesforce's own B2C tools: one switch puts
+them all on the same sandbox.
 
 ## Design commitments
 

@@ -58,6 +58,13 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       clearable: true,
     },
     {
+      field: 'webdavHostname',
+      label: 'Upload address',
+      description: shown(sandbox.webdavHostname),
+      detail: 'Only for an instance whose files live at a separate address',
+      clearable: true,
+    },
+    {
       field: 'aliases',
       label: 'Storefront aliases',
       description:
@@ -133,7 +140,9 @@ async function askForValue(
   }
 
   const current =
-    item.field === 'label'
+    item.field === 'webdavHostname'
+      ? sandbox.webdavHostname
+      : item.field === 'label'
       ? sandbox.label
       : item.field === 'codeVersion'
         ? sandbox.codeVersion
@@ -143,6 +152,17 @@ async function askForValue(
     title: `${name} — ${item.label.toLowerCase()}`,
     prompt: item.clearable ? 'Leave blank to clear this field.' : undefined,
     value: current ?? '',
+    validateInput: (value) => {
+      if (item.field !== 'webdavHostname' || value.trim() === '') {
+        return undefined;
+      }
+      try {
+        normalizeHostname(value);
+        return undefined;
+      } catch (error) {
+        return (error as Error).message;
+      }
+    },
   });
   if (entered === undefined) {
     return undefined;

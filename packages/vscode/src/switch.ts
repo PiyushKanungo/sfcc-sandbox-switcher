@@ -9,14 +9,20 @@
 
 import {
   type Sandbox,
-  applyDwJsonPatch,
   credentialAccount,
   normalizeHostname,
+  prepareSwitch,
+  readConfigEntries,
+  readTopLevelOnly,
   shortenHostname,
+  updateSandbox,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { saveActiveSandbox } from './add-sandbox';
+import { listFileFor } from './list-files';
+import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
-import type { Session } from './session';
+import { type Session, readSession } from './session';
 
 /** A target to switch to: either a configured sandbox or free text the user typed (R4). */
 export type SwitchTarget =
@@ -305,8 +311,13 @@ async function resolveUsername(
     return target.sandbox.username;
   }
 
-  const current = session.dwJson.username;
-  if (typeof current === 'string' && current !== '') {
+  // The file may already say who signs in to this one.
+  const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
+  const written = readConfigEntries(session.dwJson).find(
+    (entry) => entry.hostname === hostname && entry.username !== undefined,
+  );
+  const current = written?.username ?? session.username;
+  if (current !== undefined) {
     return current;
   }
 
@@ -321,9 +332,7 @@ async function resolveUsername(
   ];
 
   return vscode.window.showInputBox({
-    title: `Business Manager username for ${shortenHostname(
-      target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname,
-    )}`,
+    title: `Business Manager username for ${shortenHostname(hostname)}`,
     prompt: 'Used to look up the stored password for this instance.',
     placeHolder: 'first.last@example.com',
     ...(known.length === 1 ? { value: known[0] } : {}),
@@ -348,11 +357,24 @@ async function resolveUsername(
 async function resolvePassword(
   account: string,
   hostname: string,
+  session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
 ): Promise<{ password: string; isNew: boolean } | undefined> {
   const stored = await secrets.get(account);
   if (stored !== undefined) {
     return { password: stored, isNew: false };
+  }
+
+  // Already written in this very file for this account, so asking for it would be theatre.
+  // Not copied to the keychain: that is what the import is for, and it asks first.
+  const written = readConfigEntries(session.dwJson).find(
+    (entry) =>
+      entry.password !== undefined &&
+      entry.username !== undefined &&
+      credentialAccount(entry.username, entry.hostname) === account,
+  );
+  if (written?.password !== undefined) {
+    return { password: written.password, isNew: false };
   }
 
   const entered = await vscode.window.showInputBox({
@@ -367,6 +389,65 @@ async function resolvePassword(
   }
 
   return { password: entered, isNew: true };
+}
+
+/**
+ * Offer to save the current sandbox when `dw.json` is the only place that knows part of it.
+ *
+ * A switch has to take out a name and a separate upload address, because both belong to the
+ * sandbox being left. Most files have neither and are never asked about.
+ *
+ * @returns false when the user backed out, in which case nothing may be written.
+ */
+async function keepWhatWouldBeLost(
+  hostname: string,
+  session: Session & { kind: 'ready' },
+): Promise<boolean> {
+  const leaving = readTopLevelOnly(session.dwJson);
+  if (
+    leaving === undefined ||
+    leaving.hostname === hostname ||
+    (leaving.name === undefined && leaving.webdavHostname === undefined)
+  ) {
+    return true;
+  }
+
+  const saved = session.sandboxes.find((sandbox) => sandbox.hostname === leaving.hostname);
+  if (saved !== undefined) {
+    if (leaving.webdavHostname === undefined || saved.webdavHostname !== undefined) {
+      return true;
+    }
+    const name = saved.label ?? saved.id;
+    const choice = await vscode.window.showWarningMessage(
+      `Remember the upload address of "${name}"?`,
+      {
+        modal: true,
+        detail:
+          `dw.json has a separate upload address for it, ${leaving.webdavHostname}. Switching ` +
+          'takes it out of the file. Save it and it comes back when you do.',
+      },
+      'Save and switch',
+      'Switch without saving',
+    );
+    if (choice === 'Save and switch') {
+      updateSandbox(listFileFor(saved, session), saved.id, {
+        webdavHostname: leaving.webdavHostname,
+      });
+    }
+    return choice !== undefined;
+  }
+
+  const name = leaving.name ?? shortenHostname(leaving.hostname);
+  const choice = await vscode.window.showWarningMessage(
+    `Save "${name}" to your list before switching?`,
+    {
+      modal: true,
+      detail: 'dw.json is the only place its details are kept, and switching replaces them.',
+    },
+    'Save it first',
+    'Switch without saving',
+  );
+  return choice === 'Save it first' ? saveActiveSandbox(session, leaving) : choice !== undefined;
 }
 
 /** What a completed switch tells the caller. */
@@ -384,6 +465,7 @@ export async function switchTo(
   target: SwitchTarget,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
 ): Promise<SwitchOutcome | undefined> {
   if (target.kind === 'sandbox' && target.sandbox.protected) {
     if (!(await confirmProtected(target.sandbox))) {
@@ -392,6 +474,7 @@ export async function switchTo(
   }
 
   const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
+  const webdavHostname = target.kind === 'sandbox' ? target.sandbox.webdavHostname : undefined;
 
   // Only a sandbox that explicitly declares a code version changes it. Which code version a
   // developer deploys into is their decision, not a consequence of which instance they are
@@ -404,18 +487,28 @@ export async function switchTo(
   }
 
   const account = credentialAccount(username, hostname);
-  const resolved = await resolvePassword(account, hostname, secrets);
+  const resolved = await resolvePassword(account, hostname, session, secrets);
   if (resolved === undefined) {
     return undefined;
   }
 
-  // Everything is resolved; now the single write.
-  applyDwJsonPatch(session.file, {
+  if (!(await keepWhatWouldBeLost(hostname, session))) {
+    return undefined;
+  }
+
+  // Everything is resolved; now the single write. Worked out before uploads are stopped, so a
+  // file that cannot be edited stops nothing, and re-choosing the current sandbox does not
+  // interrupt uploads that are already going to the right place.
+  const prepared = prepareSwitch(session.file, {
     hostname,
     username,
     password: resolved.password,
     ...(codeVersion === undefined ? {} : { codeVersion }),
+    ...(webdavHostname === undefined ? {} : { webdavHostname }),
   });
+  if (prepared.changed) {
+    await uploads.during(prepared.write, readSession);
+  }
 
   // Only now, with the switch actually done, is the credential worth keeping. Storing it
   // earlier would leave an entry for an instance the developer never ended up using.

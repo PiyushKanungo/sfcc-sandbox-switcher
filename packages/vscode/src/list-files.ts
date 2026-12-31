@@ -110,6 +110,9 @@ async function relocatePersonalList(): Promise<string | undefined> {
             ...(sandbox.label === undefined ? {} : { label: sandbox.label }),
             ...(sandbox.codeVersion === undefined ? {} : { codeVersion: sandbox.codeVersion }),
             ...(sandbox.username === undefined ? {} : { username: sandbox.username }),
+            ...(sandbox.webdavHostname === undefined
+              ? {}
+              : { webdavHostname: sandbox.webdavHostname }),
             ...(sandbox.aliases === undefined ? {} : { aliases: sandbox.aliases }),
             ...(sandbox.protected ? { protected: true } : {}),
           });
@@ -217,7 +220,6 @@ export async function chooseListFile(
   // else will see it. Naming the places without saying what follows from them left the choice
   // to guesswork, and the wrong guess is the one that puts a new file in a team's repository.
   const render = (): void => {
-    const configured = configuredUserListPath();
     picker.items = [
       {
         label: '$(person) Personal',

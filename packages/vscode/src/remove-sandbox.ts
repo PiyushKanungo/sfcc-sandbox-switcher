@@ -106,7 +106,7 @@ async function offerToForgetPassword(
 ): Promise<void> {
   const username =
     sandbox.username ??
-    (typeof session.dwJson.username === 'string' ? session.dwJson.username : undefined);
+    session.username;
   if (username === undefined || username === '') {
     return;
   }

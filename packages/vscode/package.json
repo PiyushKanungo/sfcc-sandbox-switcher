@@ -42,6 +42,11 @@
         "category": "SFCC Sandbox"
       },
       {
+        "command": "sfccSandboxSwitcher.importSandboxes",
+        "title": "Add Sandboxes from dw.json",
+        "category": "SFCC Sandbox"
+      },
+      {
         "command": "sfccSandboxSwitcher.editSandbox",
         "title": "Edit Sandbox",
         "category": "SFCC Sandbox"

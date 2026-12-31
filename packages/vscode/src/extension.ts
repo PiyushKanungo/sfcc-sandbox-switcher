@@ -13,6 +13,9 @@
 import * as vscode from 'vscode';
 import { registerCommands } from './commands';
 import { warnAboutExposure } from './git-warning';
+import { offerImport } from './import-configs';
+import { warnAboutMismatch } from './mismatch-warning';
+import { ProphetUploads } from './prophet';
 import { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
 import { StatusBar } from './status-bar';
@@ -26,15 +29,20 @@ export function activate(context: vscode.ExtensionContext): void {
   const diagnosticsChannel = vscode.window.createOutputChannel('SFCC Sandbox Switcher');
   context.subscriptions.push(statusBar, diagnosticsChannel);
 
+  const uploads = new ProphetUploads();
+
   let session: Session = { kind: 'none' };
   let refreshTimer: NodeJS.Timeout | undefined;
-  /** Warn about a committable dw.json once per file, not on every refresh. */
+  /** Say each thing once, not on every refresh. */
   const warnedAbout = new Set<string>();
 
   const refresh = (): void => {
     session = readSession();
     statusBar.render(session);
     warnAboutExposure(session, warnedAbout);
+    warnAboutMismatch(session, warnedAbout);
+    offerImport(session, context.workspaceState);
+    void uploads.notice(session);
   };
 
   const scheduleRefresh = (): void => {
@@ -111,6 +119,7 @@ export function activate(context: vscode.ExtensionContext): void {
       current: () => session,
       requireReady,
       secrets,
+      uploads,
       diagnosticsChannel,
       // Read from the host rather than hardcoded, so a rename or a fork reports itself
       // honestly in diagnostics.

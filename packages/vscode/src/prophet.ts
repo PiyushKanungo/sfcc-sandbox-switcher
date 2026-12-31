@@ -1,0 +1,263 @@
+/**
+ * Keeping Prophet's uploads off the previous sandbox.
+ *
+ * Prophet takes the address and password from `dw.json` when its uploads *start*, and keeps
+ * using them until they are started again. It notices the file change and updates everything
+ * else, so nothing looks wrong: the status bar names the new sandbox while every save still
+ * goes to the old one. Watched happening with Prophet 1.4.81.
+ *
+ * So a switch stops the uploads first, and offers to start them again on the new sandbox.
+ * Offered rather than done, because starting replaces every cartridge there.
+ *
+ * Everything here goes through commands and tools Prophet publishes. When one is missing, the
+ * wording says what is not known rather than guessing.
+ */
+
+import {
+  readDwJson,
+  readTargets,
+  sandboxLabel,
+  shortenHostname,
+} from '@dw-json-manager/core';
+import * as vscode from 'vscode';
+import type { Session } from './session';
+
+const PROPHET_ID = 'SqrTT.prophet';
+const START = 'extension.prophet.command.enable.upload';
+const STOP = 'extension.prophet.command.disable.upload';
+const STATUS_TOOL = 'sfcc_upload_status';
+
+/**
+ * How long Prophet needs before it has read the new file.
+ *
+ * It waits a second after a change and then searches the project, so starting uploads the
+ * instant the file is written starts them on the old sandbox. Only the first wait; the
+ * address is checked afterwards, because a large project takes longer.
+ */
+const SETTLE_MS = 2500;
+const ATTEMPTS = 6;
+
+type Ready = Session & { kind: 'ready' };
+
+/** What stopping achieved. `unknown` when Prophet cannot say whether it was uploading. */
+type Stopped = 'stopped' | 'idle' | 'unknown' | 'failed';
+
+/** The part of a target Prophet captures when uploads start. */
+function signature(session: Ready): string {
+  return JSON.stringify([session.hostname, session.codeVersion]);
+}
+
+function nameOf(session: Ready): string {
+  return session.active === undefined
+    ? shortenHostname(session.hostname ?? '')
+    : sandboxLabel(session.active);
+}
+
+export class ProphetUploads {
+  /** What each file pointed at when last seen, to recognise a change made elsewhere. */
+  private readonly seen = new Map<string, string>();
+  /** Uploads we stopped that have not been started since. */
+  private waiting = false;
+  private writtenAt = 0;
+
+  /** @param settleMs shortened by tests, which have no Prophet to wait for. */
+  constructor(private readonly settleMs = SETTLE_MS) {}
+
+  /**
+   * Write `dw.json` with uploads stopped, then offer to start them on the new target.
+   *
+   * @param read re-reads the workspace, so the offer describes what is really in the file.
+   */
+  async during(write: () => void, read: () => Session): Promise<void> {
+    const outcome = await this.stop();
+    try {
+      write();
+    } finally {
+      this.writtenAt = Date.now();
+      // Also after a failed write: uploads are stopped either way, and saying nothing would
+      // leave the developer believing they still run.
+      const session = read();
+      if (session.kind === 'ready') {
+        this.seen.set(session.file, signature(session));
+        this.announce(outcome, session);
+      }
+    }
+  }
+
+  /**
+   * React to `dw.json` having been changed by something other than this extension.
+   *
+   * A hand edit or a `git checkout` leaves Prophet uploading to the previous sandbox in
+   * exactly the same way a switch would.
+   */
+  async notice(session: Session): Promise<void> {
+    if (session.kind !== 'ready') {
+      return;
+    }
+    const current = signature(session);
+    const previous = this.seen.get(session.file);
+    this.seen.set(session.file, current);
+    if (previous === undefined || previous === current) {
+      return;
+    }
+    this.announce(await this.stop(), session);
+  }
+
+  private async stop(): Promise<Stopped> {
+    if (vscode.extensions.getExtension(PROPHET_ID)?.isActive !== true) {
+      return 'idle';
+    }
+
+    const before = await this.log();
+    try {
+      await vscode.commands.executeCommand(STOP);
+    } catch {
+      return 'failed';
+    } finally {
+      this.writtenAt = Date.now();
+    }
+    const after = await this.log();
+
+    if (before === undefined || after === undefined) {
+      const enabled = vscode.workspace
+        .getConfiguration('extension.prophet')
+        .get<boolean>('upload.enabled');
+      return enabled === true ? 'stopped' : 'unknown';
+    }
+    // Prophet only writes "Stopping" when there was something to stop.
+    return after !== before && /Stopping\s*$/.test(after) ? 'stopped' : 'idle';
+  }
+
+  /** Prophet's recent upload messages, or undefined when this version cannot report them. */
+  private async log(): Promise<string | undefined> {
+    // Absent in editors older than the language model API.
+    const lm = (vscode as { lm?: typeof vscode.lm }).lm;
+    if (lm?.invokeTool === undefined) {
+      return undefined;
+    }
+
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const result = await Promise.race([
+        lm.invokeTool(STATUS_TOOL, { input: {}, toolInvocationToken: undefined }),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => resolve(undefined), 3000);
+        }),
+      ]);
+      return result?.content
+        .map((part) => (part as { value?: unknown }).value)
+        .filter((value): value is string => typeof value === 'string')
+        .join('\n');
+    } catch {
+      return undefined;
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  private announce(outcome: Stopped, session: Ready): void {
+    if (outcome === 'failed') {
+      void vscode.window.showWarningMessage(
+        `Prophet may still be uploading to the previous sandbox. Run "Prophet: Clean ` +
+          `Project/Upload all" to move it to ${nameOf(session)}.`,
+      );
+      return;
+    }
+    if (outcome === 'idle' && !this.waiting) {
+      return;
+    }
+    if (session.hostname === undefined) {
+      return;
+    }
+    this.waiting = outcome !== 'unknown';
+
+    const start = `Start uploading to ${nameOf(session)}`;
+    void vscode.window
+      .showInformationMessage(
+        outcome === 'unknown'
+          ? 'If Prophet was uploading, it is stopped now, because it keeps using the old details ' +
+              'until it is started again. Starting it uploads all your cartridges.'
+          : 'Prophet uploads are stopped, because Prophet keeps using the old details until they ' +
+              'are started again. Starting them uploads all your cartridges.',
+        start,
+      )
+      .then((choice) => (choice === start ? this.start(session) : undefined))
+      .then(undefined, (error: unknown) => {
+        void vscode.window.showErrorMessage(
+          `Could not start Prophet uploads: ${(error as Error).message}`,
+        );
+      });
+  }
+
+  /** Start uploads, and make sure they really started on the sandbox that was promised. */
+  private async start(offered: Ready): Promise<void> {
+    const hostname = offered.hostname as string;
+    const name = nameOf(offered);
+
+    if (offered.active?.protected === true) {
+      const choice = await vscode.window.showWarningMessage(
+        `Upload all your cartridges to the protected sandbox "${name}"?`,
+        {
+          modal: true,
+          detail: `This replaces the cartridges on ${hostname}, which other people may be using.`,
+        },
+        'Upload',
+      );
+      if (choice !== 'Upload') {
+        return;
+      }
+    }
+
+    const progress = vscode.window.setStatusBarMessage(
+      `$(sync~spin) Starting Prophet uploads to ${name}…`,
+    );
+    try {
+      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+        await this.settle();
+
+        // A message can sit on screen through several switches. Its button names a sandbox,
+        // so it must never upload to a different one.
+        if (readTargets(readDwJson(offered.file).parsed).hostname !== hostname) {
+          void vscode.window.showWarningMessage(
+            `dw.json no longer points at ${name}, so Prophet uploads were not started.`,
+          );
+          return;
+        }
+
+        await vscode.commands.executeCommand(START);
+        const using = this.addressIn(await this.log());
+        if (using === undefined || using === hostname) {
+          this.waiting = false;
+          vscode.window.setStatusBarMessage(`$(check) Prophet is uploading to ${name}`, 4000);
+          return;
+        }
+
+        // It had not read the new file yet. Stop at once and give it longer.
+        await vscode.commands.executeCommand(STOP);
+        this.writtenAt = Date.now();
+      }
+    } finally {
+      progress.dispose();
+    }
+
+    void vscode.window.showWarningMessage(
+      `Prophet is not using ${name} yet, so its uploads are still stopped. Reload the window, ` +
+        'and check that Prophet is set to use dw.json.',
+    );
+  }
+
+  /** The address uploads last started with, from Prophet's own messages. */
+  private addressIn(log: string | undefined): string | undefined {
+    const addresses = [...(log ?? '').matchAll(/dw\.json hostname: '([^']*)'/g)];
+    return addresses[addresses.length - 1]?.[1]?.trim().toLowerCase();
+  }
+
+  private async settle(): Promise<void> {
+    const remaining = this.writtenAt + this.settleMs - Date.now();
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+  }
+}

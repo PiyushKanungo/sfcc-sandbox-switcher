@@ -89,6 +89,7 @@ describe('the report leaks nothing', () => {
         cartridge: ['app_acme'],
       },
       hostname: REAL_HOST,
+      username: REAL_USER,
       codeVersion: 'dev',
       sandboxes: [
         {

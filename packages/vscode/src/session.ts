@@ -17,7 +17,9 @@ import {
   type DwJsonExposure,
   type Sandbox,
   type Storefront,
+  type ToolTarget,
   checkGitExposure,
+  configProblems,
   loadSandboxes,
   locateDwJson,
   readDwJson,
@@ -41,6 +43,10 @@ export type Session =
       /** Canonical hostname currently in `dw.json`, if it has one. */
       hostname?: string;
       codeVersion?: string;
+      /** Username for the current target, wherever in the file it is written. */
+      username?: string;
+      /** Set when Salesforce's tools would use something other than the above. */
+      salesforce?: ToolTarget;
       /** The configured sandbox matching the current target, when there is one. */
       active?: Sandbox;
       sandboxes: Sandbox[];
@@ -116,7 +122,10 @@ export function readSession(): Session {
     sandboxes: list.sandboxes,
     sites: list.sites,
     ...(list.sitesFile === undefined ? {} : { sitesFile: list.sitesFile }),
-    problems: list.problems.map((problem) => problem.message),
+    problems: [
+      ...list.problems.map((problem) => problem.message),
+      ...configProblems(dwJson, located.path),
+    ],
     exposure: checkGitExposure(located.path),
   };
 
@@ -125,6 +134,12 @@ export function readSession(): Session {
   }
   if (active.codeVersion !== undefined) {
     session.codeVersion = active.codeVersion;
+  }
+  if (active.username !== undefined) {
+    session.username = active.username;
+  }
+  if (active.salesforce !== undefined) {
+    session.salesforce = active.salesforce;
   }
   if (active.sandbox !== undefined) {
     session.active = active.sandbox;

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+Every tool that reads `dw.json` ends a switch on the same sandbox.
+
+**Prophet no longer keeps uploading to the previous sandbox.** Prophet takes its address and
+password from `dw.json` when uploads start, and keeps them until uploads start again. After a
+switch the status bar named the new sandbox while your saves still went to the old one. This page
+used to say that switching took effect immediately. That was wrong. A switch now stops the uploads
+first and gives you a button to start them on the new sandbox. It then checks that they really
+did, because Prophet needs a moment to read the file, and longer in a large project. Nothing
+starts by itself, since starting replaces every cartridge there. The same now happens when
+`dw.json` is changed by hand or by git, and when you update a password.
+
+**Salesforce's B2C tools follow a switch.** They read a `configs` list and use the entry marked
+active, which a switch did not touch. Both places are now written together. The other spellings of
+the address and code version are understood, and a leftover separate upload address no longer sends
+those tools to the previous sandbox.
+
+**You are told when your tools disagree.** If the file sends Prophet to one sandbox and Salesforce's
+tools to another, the status bar shows both. Choosing a sandbox puts them all on it.
+
+**Sandboxes already in `dw.json` can be added in one go.** Offered once per project, with a
+checklist. They go to your personal list and their passwords to your keychain. Removing the plain
+text copies from `dw.json` is a separate question.
+
+**A sandbox can have a separate upload address.** Only a few instances need one. Set it with the
+pencil, or let a switch offer to remember the one in `dw.json`.
+
 ## 0.7.1
 
 Where a sandbox list is saved, and what that means for the repository you are in.

@@ -60,6 +60,11 @@
           "type": "string",
           "description": "Business Manager username. The matching password is stored in the OS keychain under username@hostname."
         },
+        "webdavHostname": {
+          "type": "string",
+          "description": "Separate address for file access, for the few instances that have one. Written to the \"webdav-hostname\" key of dw.json on switch. Leave it out and uploads use the hostname.",
+          "minLength": 1
+        },
         "aliases": {
           "type": "object",
           "description": "Where this instance answers for a site, when it is not the standard Sites-<id>-Site path. Keyed by site id, so an alias is always set against a site the project already has. Leave it out and every site resolves from this sandbox's hostname.",

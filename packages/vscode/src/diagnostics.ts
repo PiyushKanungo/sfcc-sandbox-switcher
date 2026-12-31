@@ -165,7 +165,22 @@ export async function buildReport(
 
   add('Target', redactHostname(session.hostname));
   add('Code version', session.codeVersion ?? '(not set in dw.json)');
-  add('Username', redactUsername(session.dwJson.username));
+  add('Username', redactUsername(session.username));
+  add(
+    'Other tools',
+    session.salesforce === undefined
+      ? "Salesforce's tools agree with the target above"
+      : session.salesforce.hostname === session.hostname
+        ? "WARNING — Salesforce's tools would use a different code version"
+        : `WARNING — Salesforce's tools would use ${redactHostname(session.salesforce.hostname)}`,
+  );
+  const prophet = vscode.extensions.getExtension('SqrTT.prophet');
+  add(
+    'Prophet',
+    prophet === undefined
+      ? 'not installed'
+      : String((prophet.packageJSON as { version?: string }).version ?? 'installed'),
+  );
   add(
     'Matched',
     session.active === undefined
@@ -174,7 +189,7 @@ export async function buildReport(
   );
 
   // Whether a credential exists, never what it is.
-  const username = session.active?.username ?? (session.dwJson.username);
+  const username = session.active?.username ?? session.username;
   if (typeof username === 'string' && username !== '' && session.hostname !== undefined) {
     const stored = await secrets.get(credentialAccount(username, session.hostname));
     add('Keychain', stored === undefined ? 'no stored password for this target' : 'password stored');

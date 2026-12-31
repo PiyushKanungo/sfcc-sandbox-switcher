@@ -25,13 +25,14 @@
 
 import {
   type Sandbox,
-  applyDwJsonPatch,
+  applyPasswordUpdate,
   credentialAccount,
   sandboxLabel,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import type { SecretStorageCredentialStore } from './secret-storage';
-import type { Session } from './session';
+import type { ProphetUploads } from './prophet';
+import { type Session, readSession } from './session';
 
 /** A sandbox paired with the username its credential is filed under. */
 interface Account {
@@ -46,7 +47,7 @@ interface Account {
  * silently skipped later.
  */
 function accountsFor(session: Session & { kind: 'ready' }): Account[] {
-  const fallback = typeof session.dwJson.username === 'string' ? session.dwJson.username : undefined;
+  const fallback = session.username;
 
   return session.sandboxes.flatMap((sandbox) => {
     const username = sandbox.username ?? fallback;
@@ -74,6 +75,7 @@ function accountsFor(session: Session & { kind: 'ready' }): Account[] {
 export async function updatePassword(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
 ): Promise<boolean> {
   const accounts = accountsFor(session);
   if (accounts.length === 0) {
@@ -125,7 +127,10 @@ export async function updatePassword(
     session.hostname !== undefined &&
     affected.some((account) => account.sandbox.hostname === session.hostname);
   if (touchesActive) {
-    applyDwJsonPatch(session.file, { password });
+    await uploads.during(
+      () => applyPasswordUpdate(session.file, session.hostname ?? '', password),
+      readSession,
+    );
   }
 
   const summary =
@@ -214,6 +219,7 @@ async function chooseWhatChanged(
 async function forgetAllPasswords(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
 ): Promise<boolean> {
   const accounts = accountsFor(session);
 
@@ -265,6 +271,7 @@ async function forgetAllPasswords(
       ? 'Forgot 1 stored password. You will be asked for it on the next switch.'
       : `Forgot ${stored.length} stored passwords. You will be asked for each on the next switch.`,
     stored.map((account) => account.sandbox.hostname),
+    uploads,
   );
   return true;
 }
@@ -283,9 +290,9 @@ async function forgetAllPasswords(
  * password, and a fresh install on a project whose `dw.json` already carries a working one.
  * What justifies the prompt is that this instance's credential was the thing removed.
  *
- * `dw.json` carries its own copy and Prophet reads it from there, so uploads keep using the
- * old value until it is replaced — true from the moment the password was rotated, well before
- * anything here runs.
+ * `dw.json` carries its own copy, and Prophet keeps the one it read when its uploads started, so
+ * they use the old value until both are replaced — true from the moment the password was rotated,
+ * well before anything here runs.
  *
  * Offered rather than forced: someone who has just cleared a password may not have the new
  * one to hand.
@@ -295,6 +302,7 @@ export async function offerToReplaceActivePassword(
   secrets: SecretStorageCredentialStore,
   headline: string,
   cleared: readonly string[],
+  uploads: ProphetUploads,
 ): Promise<void> {
   const active = accountsFor(session).find(
     (account) => account.sandbox.hostname === session.hostname,
@@ -334,7 +342,10 @@ export async function offerToReplaceActivePassword(
   }
 
   await secrets.set(credentialAccount(active.username, active.sandbox.hostname), password);
-  applyDwJsonPatch(session.file, { password });
+  await uploads.during(
+    () => applyPasswordUpdate(session.file, active.sandbox.hostname, password),
+    readSession,
+  );
 
   void vscode.window.showInformationMessage(
     `Updated ${sandboxLabel(active.sandbox)}. Uploads will use the new password from now on.`,
@@ -351,18 +362,19 @@ export async function offerToReplaceActivePassword(
 export async function handlePasswordChange(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
 ): Promise<boolean> {
   const picked = await vscode.window.showQuickPick(
     [
       {
         label: '$(key) Update password…',
         detail: 'Store a new password for an account, or for one sandbox on its own',
-        run: () => updatePassword(session, secrets),
+        run: () => updatePassword(session, secrets, uploads),
       },
       {
         label: '$(circle-slash) Forget all stored passwords',
         detail: 'Ask for the password again the next time you switch to each sandbox',
-        run: () => forgetAllPasswords(session, secrets),
+        run: () => forgetAllPasswords(session, secrets, uploads),
       },
     ],
     { title: 'Business Manager password' },

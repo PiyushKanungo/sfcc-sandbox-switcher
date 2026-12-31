@@ -8,7 +8,7 @@ passwords, copy-pasted whenever they switch.
 
 The typing is the annoyance. The expense is **not knowing which sandbox you are on**.
 
-Prophet uploads on save, silently, to whatever `dw.json` last said. Switch instances on
+Prophet uploads on save, silently, to whichever sandbox it started with. Switch instances on
 Friday, forget over the weekend, and Monday's work goes quietly onto the wrong box — invisible
 until someone else notices broken code on a shared sandbox.
 
@@ -45,13 +45,53 @@ This extension does not upload cartridges, debug, or tail logs — [Prophet
 Debugger](https://marketplace.visualstudio.com/items?itemName=SqrTT.prophet) owns those and
 does them well. It only manages the connection target.
 
-Prophet re-reads `dw.json` when it changes, so switching takes effect immediately. No restart,
-no reload, no configuration linking the two.
+Prophet reads the address and password from `dw.json` when its uploads **start**, and keeps using
+them. Change the file while it is uploading and your saves still go to the previous sandbox. So
+when you switch, this extension:
+
+1. stops Prophet's uploads before it writes `dw.json`;
+2. shows a **Start uploading to uat** button;
+3. checks that Prophet really started on the new sandbox when you press it.
+
+It never starts uploads on its own, because Prophet replaces every cartridge on the sandbox when
+it starts. The same happens if `dw.json` is changed by hand or by `git checkout`. If you do not
+upload with Prophet, you see none of this.
+
+## It works with Salesforce's own tools too
+
+Salesforce's B2C CLI, MCP server and VS Code extension read `dw.json` differently. They can keep
+several sandboxes in a `configs` list and use the one marked `"active": true`:
+
+```json
+{
+  "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+  "configs": [
+    { "name": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com", "active": true },
+    { "name": "uat", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
+  ]
+}
+```
+
+One switch updates both places, so every tool lands on the same sandbox. If something else leaves
+them pointing at different ones, the status bar shows both, like `abcd-001 ≠ abcd-002`, until you
+choose. The other spellings those tools accept, such as `server` and `codeVersion`, are
+understood as well.
+
+If your `configs` list has sandboxes this extension does not know, it offers once to add them. You
+pick which. They go in your personal list and their passwords in your keychain.
+
+Two things it cannot do anything about:
+
+- Environment variables such as `SFCC_SERVER`, and a `.env` file, override `dw.json` in Salesforce's
+  tools.
+- Some tools read `dw.json` only once. The older `sfcc-dev-mcp` server stays on the previous
+  sandbox until you restart it.
 
 ## Your `dw.json` survives intact
 
 Real connection files carry `cartridge`, `client-id`, `client-secret`, `p12`, `self-signed`,
-and vendor keys like `sitecode`. A switch changes the connection fields and **nothing else** —
+and vendor keys like `sitecode`. A switch changes the connection fields, marks the matching `configs` entry active, and changes
+**nothing else** —
 key order, indentation, line endings and the trailing newline are all preserved byte-for-byte.
 
 ## Designed for a locked-down work laptop
@@ -152,6 +192,7 @@ place **Show Diagnostics** lives.
 |---|---|
 | **SFCC Sandbox: Switch Sandbox** | Open the picker (also the status bar click action) |
 | **SFCC Sandbox: Add Sandbox** | Save a new sandbox, choosing where the list is kept |
+| **SFCC Sandbox: Add Sandboxes from dw.json** | Pick sandboxes from the file's `configs` list to save to your personal list |
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
 | **SFCC Sandbox: Update or Forget Passwords** | Store a new password for an account or one sandbox, or forget the stored ones so each is asked for again |
@@ -284,8 +325,8 @@ is for. Each account row says how many instances it covers before you commit to 
 There is deliberately no "apply this to everything" spanning several accounts: one password
 across different logins is right for nobody except by coincidence.
 
-If the sandbox you are currently on is among those updated, `dw.json` is updated too, so
-uploads keep working without switching away and back. The catch is that it stores whatever you
+If the sandbox you are currently on is among those updated, `dw.json` is updated too, and you are
+offered a button to restart Prophet's uploads so they use the new password. The catch is that it stores whatever you
 typed without any way to check it — a typo becomes several instances that quietly fail to
 upload.
 
@@ -295,7 +336,7 @@ store a wrong value and it is the only option that copes with instances whose pa
 diverged.
 
 Worth knowing what it does and does not do: `dw.json` keeps the password it already has, and
-Prophet reads it from there — so uploads carry on using the old one until it is replaced. That
+Prophet read it from there, so uploads carry on using the old one until it is replaced. That
 is true from the moment your password is rotated, before you run anything here. Because the
 instance you are currently on is the one case a switch cannot fix, it offers to take the new
 password straight away; every other sandbox asks on the next switch.
@@ -306,7 +347,7 @@ several entries costs nothing and means forgetting one instance does not forget 
 ## Code version
 
 Switching leaves `dw.json`'s `code-version` **alone** unless a sandbox explicitly declares
-one. Which code version you deploy into is your decision, not a property of the instance you
+one, in your list or in the file's own `configs`. Which code version you deploy into is your decision, not a property of the instance you
 happen to be pointed at, so nothing changes it behind your back. Set `codeVersion` on an entry
 only for an instance that genuinely needs a different one — and nothing is validated, so if
 the version does not exist, Prophet will tell you at upload time.

@@ -129,6 +129,8 @@ export const shown = {
 export function resetMock(): void {
   lastStatusBarItem = undefined;
   lastQuickPick = undefined;
+  prophet.reset();
+  executedCommands.length = 0;
   responses.inputBox.length = 0;
   responses.quickPick.length = 0;
   responses.warningMessage.length = 0;
@@ -478,6 +480,87 @@ export const commands = {
   registerCommand(id: string, handler: (...args: unknown[]) => unknown): { dispose(): void } {
     registeredCommands.set(id, handler);
     return noopDisposable;
+  },
+
+  async executeCommand(id: string, ...args: unknown[]): Promise<unknown> {
+    executedCommands.push(id);
+    if (prophet.installed && id.startsWith('extension.prophet.command.')) {
+      return prophet.run(id);
+    }
+    const handler = registeredCommands.get(id);
+    if (handler === undefined) {
+      throw new Error(`command '${id}' not found`);
+    }
+    return handler(...args);
+  },
+};
+
+/** Every command the extension asked the editor to run, in order. */
+export const executedCommands: string[] = [];
+
+/**
+ * Prophet, as far as uploads go.
+ *
+ * Modelled on what the real extension was seen to do: it uploads to the address it held when
+ * uploads *started*, whatever the file says since, and picks a new address up only some time
+ * after the file changes. `staleStarts` is how many starts happen before it has.
+ */
+export const prophet = {
+  installed: false,
+  /** False for versions without the status tool. */
+  reports: true,
+  failsToStop: false,
+  uploading: undefined as string | undefined,
+  staleStarts: 0,
+  stale: '',
+  /** Reads the address in `dw.json`; set by the test. */
+  address: (): string => '',
+  /** What `dw.json` said each time uploads were stopped. */
+  stoppedWhile: [] as string[],
+  messages: [] as string[],
+
+  run(id: string): void {
+    if (id.endsWith('disable.upload')) {
+      if (this.failsToStop) {
+        throw new Error('nope');
+      }
+      if (this.uploading !== undefined) {
+        this.stoppedWhile.push(this.address());
+        this.messages.push('Stopping');
+      }
+      this.uploading = undefined;
+      return;
+    }
+    this.uploading = this.staleStarts > 0 ? this.stale : this.address();
+    this.staleStarts -= 1;
+    this.messages.push('Starting...', `dw.json hostname: '${this.uploading}'`);
+  },
+
+  reset(): void {
+    this.installed = false;
+    this.reports = true;
+    this.failsToStop = false;
+    this.uploading = undefined;
+    this.staleStarts = 0;
+    this.messages.length = 0;
+    this.stoppedWhile.length = 0;
+  },
+};
+
+export const extensions = {
+  getExtension(id: string): unknown {
+    return prophet.installed && id === 'SqrTT.prophet'
+      ? { id, isActive: true, packageJSON: { version: '1.4.81' } }
+      : undefined;
+  },
+};
+
+export const lm = {
+  async invokeTool(name: string): Promise<{ content: Array<{ value: string }> }> {
+    if (!prophet.installed || !prophet.reports || name !== 'sfcc_upload_status') {
+      throw new Error('Tool not found');
+    }
+    return { content: [{ value: 'status' }, { value: prophet.messages.join('\n') }] };
   },
 };
 

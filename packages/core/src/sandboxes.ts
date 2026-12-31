@@ -12,7 +12,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parseDwJson } from './dwjson';
+import { type DwJson, parseDwJson } from './dwjson';
+import { type DwJsonTargets, readTargets } from './dwjson-targets';
 import { normalizeHostname, normalizeStorefrontAlias, storefrontUrl } from './hostname';
 
 /**
@@ -45,6 +46,13 @@ export interface Sandbox {
   codeVersion?: string;
   /** Business Manager username; keys the keychain entry together with the hostname. */
   username?: string;
+  /**
+   * Separate address for file access, for the few instances that have one.
+   *
+   * Remembered here because a switch has to take the previous sandbox's out of `dw.json`, and
+   * would otherwise have nowhere to get it back from.
+   */
+  webdavHostname?: string;
   /**
    * Where this instance answers for a site, when it is not the standard address.
    *
@@ -268,6 +276,17 @@ function parseSandboxList(
       sandbox.username = username;
     }
 
+    const webdavHostname = entry['webdavHostname'];
+    if (webdavHostname !== undefined) {
+      try {
+        sandbox.webdavHostname = normalizeHostname(
+          typeof webdavHostname === 'string' ? webdavHostname : '',
+        );
+      } catch {
+        reject(`Sandbox ${JSON.stringify(id)}: "webdavHostname" must be an address; ignoring it.`);
+      }
+    }
+
     const aliases = parseAliases(entry['aliases'], `Sandbox ${JSON.stringify(id)}`, reject);
     if (aliases !== undefined) {
       sandbox.aliases = aliases;
@@ -479,32 +498,12 @@ export function loadSandboxes(options: LoadSandboxesOptions = {}): SandboxList {
  * status bar must still tell the truth about where uploads are going (A8).
  */
 export function resolveActive(
-  dwJson: { hostname?: string; 'code-version'?: string } | undefined,
+  dwJson: DwJson | undefined,
   sandboxes: readonly Sandbox[],
-): { hostname?: string; codeVersion?: string; sandbox?: Sandbox } {
-  const rawHostname = dwJson?.hostname;
-  if (typeof rawHostname !== 'string' || rawHostname.trim() === '') {
-    return {};
-  }
-
-  let hostname: string;
-  try {
-    hostname = normalizeHostname(rawHostname);
-  } catch {
-    hostname = rawHostname.trim().toLowerCase();
-  }
-
-  const codeVersion = dwJson?.['code-version'];
-  const match = sandboxes.find((sandbox) => sandbox.hostname === hostname);
-
-  const active: { hostname?: string; codeVersion?: string; sandbox?: Sandbox } = { hostname };
-  if (typeof codeVersion === 'string') {
-    active.codeVersion = codeVersion;
-  }
-  if (match !== undefined) {
-    active.sandbox = match;
-  }
-  return active;
+): DwJsonTargets & { sandbox?: Sandbox } {
+  const targets = readTargets(dwJson);
+  const match = sandboxes.find((sandbox) => sandbox.hostname === targets.hostname);
+  return match === undefined ? targets : { ...targets, sandbox: match };
 }
 
 /** Display name for a sandbox: its label if it has one, otherwise its id. */
