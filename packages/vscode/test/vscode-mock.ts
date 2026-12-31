@@ -612,6 +612,10 @@ export const prophet = {
   /** The version that is active on the sandbox. */
   activeVersion: 'v1',
   refuses: false,
+  /** What it says when it cannot connect. */
+  refusal: 'Validation error: fetch failed',
+  /** False until the editor has loaded it. */
+  active: true,
   /** Set to keep it busy with its first upload until the test says `Watching files`. */
   busy: false,
   startedAt: [] as number[],
@@ -642,7 +646,12 @@ export const prophet = {
       "dw.json version: 'undefined'",
     );
     if (this.refuses) {
-      this.messages.push('Unable validate connection!');
+      this.messages.push(
+        'Unable validate connection!',
+        this.refusal,
+        'Error: TypeError: fetch failed',
+        'Trying to re-upload',
+      );
     } else if (this.version !== undefined) {
       const version = this.version();
       if (version !== this.activeVersion) {
@@ -666,6 +675,8 @@ export const prophet = {
     this.version = undefined;
     this.activeVersion = 'v1';
     this.refuses = false;
+    this.refusal = 'Validation error: fetch failed';
+    this.active = true;
     this.busy = false;
     this.startedAt.length = 0;
     this.messages.length = 0;
@@ -676,7 +687,7 @@ export const prophet = {
 export const extensions = {
   getExtension(id: string): unknown {
     return prophet.installed && id === 'SqrTT.prophet'
-      ? { id, isActive: true, packageJSON: { version: '1.4.81' } }
+      ? { id, isActive: prophet.active, packageJSON: { version: '1.4.81' } }
       : undefined;
   },
 };

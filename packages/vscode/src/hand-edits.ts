@@ -21,7 +21,7 @@ import {
 import * as vscode from 'vscode';
 import { saveActiveSandbox } from './add-sandbox';
 import { chosenCodeVersion, keepCodeVersion, sharedNote } from './code-version';
-import { listFileFor } from './list-files';
+import { isShared, listFileFor } from './list-files';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
@@ -29,6 +29,7 @@ import { askPasswordOrKey } from './sign-in-actions';
 import { type Ready, signInFor } from './sign-ins';
 import { switchTo } from './switch';
 import { type Detail, isTemporary, markTemporary, unmarkTemporary } from './temporary';
+import { rememberUsername, rememberedUsername } from './usernames';
 
 type Details = Partial<Record<Detail, string>>;
 
@@ -50,6 +51,16 @@ const NAMES: Record<Detail, string> = {
 
 /** An unanswered message goes to the bell after a while, so a later change needs a new one. */
 const STILL_ON_SCREEN_MS = 30_000;
+
+/** Whether a username is remembered here, rather than given to the whole team. */
+function staysHere(session: Ready): boolean {
+  const { active } = session;
+  return (
+    active !== undefined &&
+    active.username === undefined &&
+    isShared(listFileFor(active, session), session)
+  );
+}
 
 /** What the file says now. */
 function detailsOf(session: Ready): Details {
@@ -163,6 +174,7 @@ export class HandEdits {
       // Not in any list. Its other details are saved along with it.
       return changed.includes('hostname') ? changed : [];
     }
+    const remembered = rememberedUsername(sandbox.hostname);
     const saved: Details = {
       hostname: sandbox.hostname,
       // One that does not say who signs in takes whoever is in the file.
@@ -170,7 +182,9 @@ export class HandEdits {
         ? { username: sandbox.username }
         : changed.includes('hostname') && now.username !== undefined
           ? { username: now.username }
-          : {}),
+          : remembered === undefined
+            ? {}
+            : { username: remembered }),
       ...(sandbox.webdavHostname === undefined ? {} : { webdavHostname: sandbox.webdavHostname }),
     };
     const version = chosenCodeVersion(sandbox, session);
@@ -196,7 +210,10 @@ export class HandEdits {
       await this.offerKey(name, before, session);
       return;
     }
-    const inList = unsaved.filter((detail) => detail !== 'password');
+    const inList = unsaved.filter(
+      (detail) =>
+        detail !== 'password' && !(detail === 'username' && staysHere(session)),
+    );
     const choice = await vscode.window.showInformationMessage(
       active === undefined
         ? `dw.json was changed to ${name}, which is not in your list. Save it, or use it ` +
@@ -396,9 +413,11 @@ export class HandEdits {
         return false;
       }
     } else {
+      const onlyHere = staysHere(session);
       const changes = Object.fromEntries(
         (['codeVersion', 'username', 'webdavHostname'] as const)
           .filter((detail) => unsaved.includes(detail) && now[detail] !== undefined)
+          .filter((detail) => detail !== 'username' || !onlyHere)
           .map((detail) => [detail, now[detail]]),
       );
       if (
@@ -406,6 +425,9 @@ export class HandEdits {
         !updateSandbox(listFileFor(sandbox, session), sandbox.id, changes)
       ) {
         throw new Error(`"${sandbox.id}" is not in its list file any more.`);
+      }
+      if (onlyHere && unsaved.includes('username') && now.username !== undefined) {
+        rememberUsername(sandbox.hostname, now.username);
       }
     }
     await saveSignIn();

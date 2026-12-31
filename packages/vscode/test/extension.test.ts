@@ -804,6 +804,7 @@ describe('an address typed by hand', () => {
     responses.quickPick.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Business Manager password')),
     );
+    responses.inputBox.push('first.last@example.com'); // suggested, and accepted
     responses.inputBox.push('password-for-the-new-box');
     responses.inputBox.push('version7'); // its code version
     responses.informationMessage.push('Save it');

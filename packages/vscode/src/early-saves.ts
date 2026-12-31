@@ -11,8 +11,14 @@ import * as vscode from 'vscode';
 
 const NAMED = 3;
 
+/** With its cartridge, because cartridges replace each other's files under the same name. */
+function nameOf(file: string): string {
+  const cartridge = /[\\/]([^\\/]+)[\\/]cartridge[\\/]/.exec(file)?.[1];
+  return `${path.basename(file)}${cartridge === undefined ? '' : ` (${cartridge})`}`;
+}
+
 export class EarlySaves implements vscode.Disposable {
-  private readonly since = Date.now();
+  private since = Date.now();
   private readonly files = new Set<string>();
   // Prophet only uploads cartridges, and each has its files in a folder of this name.
   private readonly watcher = vscode.workspace.createFileSystemWatcher('**/cartridge/**');
@@ -27,13 +33,18 @@ export class EarlySaves implements vscode.Disposable {
     this.watcher.onDidCreate(note);
   }
 
+  /** Leave out what was saved before the upload began, when that is known. */
+  countFrom(time: number | undefined): void {
+    this.since = time ?? this.since;
+  }
+
   /** Name them, now that saving them again helps. */
   warn(sandbox: string): void {
     const changed = [...this.files].filter((file) => this.isChanged(file));
     if (changed.length === 0) {
       return;
     }
-    const names = changed.slice(0, NAMED).map((file) => path.basename(file));
+    const names = changed.slice(0, NAMED).map(nameOf);
     const more = changed.length - names.length;
     const one = changed.length === 1;
     void vscode.window.showWarningMessage(

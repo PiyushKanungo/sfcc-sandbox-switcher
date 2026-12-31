@@ -6,7 +6,7 @@
  * the keychain; nothing here returns one to a screen.
  */
 
-import { preparePasswordUpdate, sandboxLabel } from '@dw-json-manager/core';
+import { credentialAccount, preparePasswordUpdate, sandboxLabel } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
@@ -20,6 +20,7 @@ import {
   signInFor,
   signInTargets,
 } from './sign-ins';
+import { askForUsername, rememberUsername } from './usernames';
 
 export interface SignInTools {
   secrets: SecretStorageCredentialStore;
@@ -203,12 +204,38 @@ export async function askForSignIn(
   return picked?.run();
 }
 
+/**
+ * Make sure who signs in is known before anything is saved for them.
+ *
+ * A password saved under an assumed name would later look like proof that the name is right.
+ */
+async function withUsername(
+  target: SignInTarget,
+  session: Ready,
+  secrets: SecretStorageCredentialStore,
+): Promise<SignInTarget | undefined> {
+  if (target.assumed !== true || (await signInFor(secrets, target.account)) !== undefined) {
+    return target;
+  }
+  const { sandbox } = target;
+  const username = await askForUsername(sandbox.hostname, session);
+  if (username === undefined) {
+    return undefined;
+  }
+  rememberUsername(sandbox.hostname, username);
+  return { sandbox, username, account: credentialAccount(username, sandbox.hostname) };
+}
+
 /** Ask, save, and start using it if this is the sandbox in use. */
 export async function addSignIn(
-  target: SignInTarget,
+  asked: SignInTarget,
   session: Ready,
   { secrets, uploads }: SignInTools,
 ): Promise<boolean> {
+  const target = await withUsername(asked, session, secrets);
+  if (target === undefined) {
+    return false;
+  }
   const answer = await askForSignIn(target, session, secrets);
   if (answer === undefined) {
     return false;
@@ -278,7 +305,10 @@ export async function updatePassword(
           : candidate.password === undefined
             ? 'nothing saved yet'
             : '',
-        picked: !odd(candidate.password),
+        // One that only might be this person's is theirs to tick.
+        picked:
+          !odd(candidate.password) &&
+          !(candidate.target.assumed === true && candidate.password === undefined),
         candidate,
       })),
       {
@@ -355,10 +385,14 @@ export async function forgetPassword(
 
 /** Save a key, or replace the one there is. */
 export async function setKey(
-  target: SignInTarget,
+  asked: SignInTarget,
   session: Ready,
   { secrets, uploads }: SignInTools,
 ): Promise<boolean> {
+  const target = await withUsername(asked, session, secrets);
+  if (target === undefined) {
+    return false;
+  }
   const { account, sandbox } = target;
   const name = sandboxLabel(sandbox);
 

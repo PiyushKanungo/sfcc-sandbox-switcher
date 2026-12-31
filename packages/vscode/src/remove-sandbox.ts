@@ -14,6 +14,7 @@ import { listFileFor } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
 import { forgetKey, readKey } from './sign-ins';
+import { knownUsername } from './usernames';
 
 /**
  * Remove one already-chosen sandbox, confirming first.
@@ -105,9 +106,7 @@ async function offerToForgetPassword(
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
 ): Promise<void> {
-  const username =
-    sandbox.username ??
-    session.username;
+  const username = knownUsername(sandbox, session) ?? session.username;
   if (username === undefined || username === '') {
     return;
   }

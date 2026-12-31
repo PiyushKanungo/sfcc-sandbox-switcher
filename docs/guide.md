@@ -51,8 +51,11 @@ when you switch, this extension:
 
 Prophet uploads every cartridge first, and does not notice files saved during that. The status bar
 says **Wait before saving**, and then **Ready: saves now upload**. If a cartridge file changed too
-early, you are told which one, so you can save it again. This covers uploads started with that
-button, not the ones Prophet starts itself.
+early, you are told which one, so you can save it again. You see the same when Prophet starts by
+itself, which it does as you open a project with uploads turned on.
+
+If Prophet cannot connect, it tries a few times. You are told when it stops trying, and why: the
+sign-in was not accepted, the code version does not exist, or the sandbox cannot be reached.
 
 After a change that keeps the address, such as a new code version or password, the button can take
 about 12 seconds. Prophet needs a moment to read the file, and started too early it would upload to
@@ -235,7 +238,8 @@ Two places a sandbox can be saved, and the extension asks which you want:
 | **This project** | `sandboxes.json` beside `dw.json` | this project only — your team too, if you commit it |
 
 Only `id` and `hostname` are needed. Saving to **This project** leaves out the username from your
-`dw.json`, so each teammate signs in as themselves.
+`dw.json`, so each teammate signs in as themselves. The first time you switch to a sandbox without a
+username, you are asked for yours. It is remembered on your computer, not in the list.
 
 Choosing **This project** the first time creates the file, and the extension then asks what to
 do about source control. See below.

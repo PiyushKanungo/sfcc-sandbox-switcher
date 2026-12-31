@@ -25,7 +25,7 @@ import {
 import * as mock from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
-const NO_WAIT = { address: 0, details: 0, poll: 10, finish: 1000 };
+const NO_WAIT = { address: 0, details: 0, begin: 500, poll: 10, finish: 1000 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const QA = host('abcd-003');
@@ -329,7 +329,7 @@ describe('starting Prophet uploads again', () => {
       prophet.messages.push('Watching files');
       await settle(40);
       expect(shown.warnings).toEqual([
-        'Cart.js changed before Prophet was ready, so it may be missing on uat. Save it again.',
+        'Cart.js (app_storefront) changed before Prophet was ready, so it may be missing on uat. Save it again.',
       ]);
       expect(mock.watchers.find(({ glob }) => glob === '**/cartridge/**')?.disposed).toBe(true);
     });
@@ -339,7 +339,7 @@ describe('starting Prophet uploads again', () => {
       ['a.js', 'b.js', 'c.js', 'd.js', 'e.js'].forEach((name) => change(cartridgeFile(name)));
       prophet.messages.push('Watching files');
       await settle(40);
-      expect(shown.warnings.join()).toContain('a.js, b.js, c.js and 2 more changed');
+      expect(shown.warnings.join()).toContain('c.js (app_storefront) and 2 more changed');
     });
 
     it('knows that it is ready when saves have pushed the line out of the log', async () => {
@@ -398,12 +398,168 @@ describe('starting Prophet uploads again', () => {
       expect(shown.warnings).toHaveLength(1);
     });
 
-    it('is not reported as uploading when Prophet cannot connect', async () => {
+  });
+
+  describe('when Prophet cannot connect', () => {
+    const begin = async (): Promise<void> => {
       prophet.refuses = true;
       responses.informationMessage.push('Start uploading to uat');
       await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
       await settle(50);
-      expect(shown.warnings.join()).toContain('could not connect to uat');
+    };
+    const ready = (): boolean => shown.statusMessages.join().includes('Ready: saves now upload');
+
+    it('waits while it tries again, and says when saves count after all', async () => {
+      await begin();
+      expect(shown.warnings).toEqual([]);
+      expect(shown.statusMessages.join()).toContain('trying to connect to uat again');
+      prophet.messages.push('Connection validated successfully', 'Start uploading cartridges');
+      await settle(40);
+      expect(ready()).toBe(false);
+      prophet.messages.push('Cartridges uploaded successfully', 'Watching files');
+      await settle(40);
+      expect(ready()).toBe(true);
+      expect(shown.warnings).toEqual([]);
+    });
+
+    it('says so once it has stopped trying', async () => {
+      await begin();
+      prophet.messages.push('Unable validate connection!', 'Validation error: fetch failed', 'Error: x');
+      await settle(40);
+      expect(shown.warnings).toHaveLength(1);
+      expect(shown.warnings[0]).toContain('could not connect to uat');
+      expect(ready()).toBe(false);
+    });
+
+    it.each([
+      ['a refused password', 'Please check your credentials (login, password, etc)', 'did not accept'],
+      ['a missing code version', 'Please check existence of code version: "undefined"', 'code version on uat'],
+    ])('names %s at once', async (_, said, expected) => {
+      prophet.refusal = said;
+      await begin();
+      expect(shown.warnings).toHaveLength(1);
+      expect(shown.warnings[0]).toContain(expected);
+    });
+
+    it('says the upload is incomplete when it was cut off partway', async () => {
+      prophet.busy = true;
+      responses.informationMessage.push('Start uploading to uat');
+      await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
+      await settle(40);
+      prophet.messages.push('Start uploading cartridges');
+      await settle(40);
+      // Its log is short, so the start is gone by the time it gives up.
+      prophet.messages.splice(
+        0,
+        prophet.messages.length,
+        'Trying to re-upload',
+        'Unable validate connection!',
+        'Validation error: fetch failed',
+        'Error: TypeError: fetch failed',
+      );
+      await settle(40);
+      expect(shown.warnings).toHaveLength(1);
+      expect(shown.warnings[0]).toContain('stopped before it had uploaded everything to uat');
+    });
+  });
+
+  describe('that Prophet started by itself', () => {
+    const file = (cartridge: string): string => {
+      const at = path.join(dir, cartridge, 'cartridge', 'Cart.js');
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, 'changed');
+      return at;
+    };
+    const change = (at: string): void =>
+      mock.watchers.find(({ glob }) => glob === '**/cartridge/**')?.fire(mock.Uri.file(at));
+    const ready = (): number =>
+      shown.statusMessages.filter((text) => text.includes('Ready: saves now upload')).length;
+    const START = 'extension.prophet.command.enable.upload';
+    let uploads: ProphetUploads;
+
+    beforeEach(() => {
+      prophet.uploading = undefined;
+      prophet.busy = true;
+      mock.state.configuration['extension.prophet.upload.enabled'] = true;
+      uploads = new ProphetUploads(NO_WAIT);
+    });
+    afterEach(() => uploads.dispose());
+
+    it('gets the same messages, and names what was saved too early', async () => {
+      prophet.active = false;
+      void uploads.watch(readSession);
+      await settle(30);
+      expect(shown.statusMessages).toEqual([]);
+      prophet.active = true;
+      prophet.run(START);
+      await settle(40);
+      expect(shown.statusMessages.join()).toContain('Uploading all cartridges to dev. Wait');
+      change(file('app_brand'));
+      prophet.messages.push('Watching files');
+      await settle(40);
+      expect(ready()).toBe(1);
+      expect(shown.warnings).toEqual([
+        'Cart.js (app_brand) changed before Prophet was ready, so it may be missing on dev. Save it again.',
+      ]);
+    });
+
+    it('leaves out what was saved before it started', async () => {
+      void uploads.watch(readSession);
+      change(file('app_brand'));
+      await settle(60);
+      prophet.run(START);
+      await settle(40);
+      prophet.messages.push('Watching files');
+      await settle(40);
+      expect(ready()).toBe(1);
+      expect(shown.warnings).toEqual([]);
+    });
+
+    it('names the sandbox Prophet uses, whatever the status bar says', async () => {
+      prophet.address = () => UAT;
+      prophet.run(START);
+      void uploads.watch(readSession);
+      await settle(40);
+      expect(shown.statusMessages.join()).toContain('Uploading all cartridges to uat');
+    });
+
+    it('is never stopped for its code version', async () => {
+      prophet.version = () => 'v0';
+      prophet.run(START);
+      void uploads.watch(readSession);
+      await settle(40);
+      expect(prophet.uploading).toBe(DEV);
+      expect(shown.warnings).toEqual([]);
+    });
+
+    it('is quiet when it was ready already, or is set not to upload', async () => {
+      prophet.busy = false;
+      prophet.run(START);
+      await uploads.watch(readSession);
+      mock.state.configuration['extension.prophet.upload.enabled'] = false;
+      prophet.messages.length = 0;
+      await uploads.watch(readSession);
+      expect(shown.statusMessages).toEqual([]);
+      expect(mock.watchers.every(({ disposed }) => disposed)).toBe(true);
+    });
+
+    it('stops looking when Prophet never starts', async () => {
+      const short = new ProphetUploads({ ...NO_WAIT, begin: 30 });
+      await short.watch(readSession);
+      expect(shown.statusMessages).toEqual([]);
+    });
+
+    it('says everything once when the button is pressed as well', async () => {
+      void uploads.watch(readSession);
+      prophet.run(START);
+      await settle(40);
+      responses.informationMessage.push('Start uploading to uat');
+      await uploads.during(point(UAT), readSession);
+      await settle(40);
+      prophet.messages.push('Watching files');
+      await settle(40);
+      expect(ready()).toBe(1);
+      expect(shown.statusMessages.join()).toContain('Ready: saves now upload to uat');
     });
   });
 

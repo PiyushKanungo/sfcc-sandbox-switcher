@@ -117,7 +117,7 @@ on locked-down corporate Windows machines.
 | **R4** | The quick pick accepts free text: a bare id such as `abcd-001` expands to the full on-demand hostname; anything containing a dot is treated as a hostname. Scheme, port and path are stripped from pasted input. |
 | **R5** | Sandboxes can be added, edited and removed from the list without hand-editing JSON. |
 | **R6** | Passwords are stored per `username@hostname` in the OS keychain and are never written to any file other than `dw.json`. |
-| **R7** | When a target has no stored credential, the user is prompted once and the value is saved to the keychain. |
+| **R7** | When a target has no stored credential, the user is prompted once and the value is saved to the keychain. A username that no list gives is asked for too, never taken from the sandbox being left, and remembered on that computer only. |
 | **R8** | Rewriting `dw.json` preserves all unrecognised keys, key order, indentation, line endings and trailing newline. |
 | **R9** | The extension ships with an empty sandbox list and no bundled hostnames. |
 | **R10** | The CLI exposes the same operations: list, switch, add, remove, and current target. |

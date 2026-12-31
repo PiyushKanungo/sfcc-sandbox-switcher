@@ -41,6 +41,7 @@ decides what to do with it.
 | WebDAV access key | OS keychain, one per sandbox | Platform keychain (see below) |
 | The active sandbox's password or key | `dw.json` | Plaintext — **required by the platform**, see below |
 | Hostnames, usernames, code versions | `sandboxes.json` | None; these are not secrets |
+| Your username for a sandbox whose list has none | VS Code's own storage on your computer | None; these are not secrets |
 
 Keychain backend: VS Code `SecretStorage` in the extension. (A companion CLI is described in
 the PRD and is **not built yet**; when it exists it will use `security` on macOS, DPAPI on

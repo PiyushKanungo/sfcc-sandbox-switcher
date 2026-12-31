@@ -124,7 +124,7 @@ export async function buildReport(
   };
 
   lines.push('SFCC Sandbox Switcher — diagnostics');
-  lines.push('Hostnames, usernames and paths are redacted; this is safe to paste publicly.');
+  lines.push('Hostnames, usernames, code versions and paths are redacted; this is safe to paste publicly.');
   lines.push('');
 
   add('Extension', extensionVersion);
@@ -165,7 +165,8 @@ export async function buildReport(
   lines.push('');
 
   add('Target', redactHostname(session.hostname));
-  add('Code version', session.codeVersion ?? '(not set in dw.json)');
+  // Not the name itself, which is often a person's.
+  add('Code version', session.codeVersion === undefined ? '(not set in dw.json)' : 'set');
   add('Username', redactUsername(session.username));
   add(
     'Other tools',

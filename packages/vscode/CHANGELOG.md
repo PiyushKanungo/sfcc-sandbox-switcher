@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.5
+
+**You are told when saves count, also when Prophet starts by itself.** Open a project with Prophet's
+uploads turned on, and the status bar says to wait and then says when saves upload. A file saved too
+early is named. Until now this only worked after pressing **Start uploading**.
+
+**"Could not connect" is only said when it is true.** Prophet tries again after a failed connection and
+often succeeds, but you were told at once that nothing was being uploaded. Now you are told when it
+stops trying, and why: the sign-in was not accepted, the code version does not exist, or the sandbox
+cannot be reached. An upload that was cut off partway is called incomplete.
+
+**Each sandbox keeps its own username.** One saved without a username used to take the username of the
+sandbox you were leaving. Now you are asked the first time you switch there, and the answer is
+remembered on your computer. It is not added to a list your team shares. If you already have a
+password or key saved for that sandbox, you are not asked.
+
+**Smaller changes.** The warning about files saved too early names the cartridge. Diagnostics no longer
+show the name of your code version.
+
 ## 0.8.4
 
 **You can sponsor the project.** The extension page has a Sponsor link to GitHub Sponsors. The
