@@ -123,6 +123,11 @@ For details, see the [security policy](https://github.com/PiyushKanungo/sfcc-san
   Include the output of **SFCC Sandbox: Show Diagnostics**, and never post a password, key or real
   sandbox address.
 
+## Support this project
+
+The extension is free. If it saves you time, you can [sponsor its
+development](https://github.com/sponsors/PiyushKanungo) on GitHub.
+
 ## License
 
 [MIT](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/blob/main/LICENSE)
