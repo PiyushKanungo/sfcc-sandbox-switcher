@@ -163,7 +163,6 @@ export async function askForSignIn(
 
   const picked = await vscode.window.showQuickPick(choices, {
     title: `How do you sign in to ${sandboxLabel(target.sandbox)}?`,
-    ignoreFocusOut: true,
   });
   return picked?.run();
 }
@@ -250,7 +249,6 @@ export async function updatePassword(
         title: `Which sandboxes use the new password for ${username}?`,
         placeHolder: 'Untick any that sign in some other way',
         canPickMany: true,
-        ignoreFocusOut: true,
       },
     );
     if (picked === undefined || picked.length === 0) {
@@ -341,7 +339,7 @@ export async function setKey(
           detail: 'Keep using it, but treat it as a key so password changes leave it alone',
         },
       ],
-      { title: `WebDAV key for ${name}`, ignoreFocusOut: true },
+      { title: `WebDAV key for ${name}` },
     );
     if (picked === undefined) {
       return false;

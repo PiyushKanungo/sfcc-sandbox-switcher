@@ -9,6 +9,8 @@
 
 import {
   type Sandbox,
+  type SandboxChanges,
+  type SwitchPatch,
   credentialAccount,
   normalizeHostname,
   prepareSwitch,
@@ -21,12 +23,19 @@ import {
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import { saveActiveSandbox } from './add-sandbox';
+import {
+  askForCodeVersion,
+  chosenCodeVersion,
+  keepCodeVersion,
+  saveCodeVersion,
+} from './code-version';
 import { listFileFor } from './list-files';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
 import { type NewSignIn, askForSignIn } from './sign-in-actions';
 import { type SignInTarget, saveKey, signInFor } from './sign-ins';
+import { forgetTemporary, isTemporary, usualUsername } from './temporary';
 
 /**
  * A switch an AI tool asked for, through the `sandbox` command.
@@ -343,7 +352,7 @@ async function resolveUsername(
   const written = readConfigEntries(session.dwJson).find(
     (entry) => entry.hostname === hostname && entry.username !== undefined,
   );
-  const current = written?.username ?? session.username;
+  const current = written?.username ?? usualUsername(session);
   if (current !== undefined) {
     return current;
   }
@@ -432,6 +441,7 @@ async function keepWhatWouldBeLost(
   if (
     leaving === undefined ||
     leaving.hostname === hostname ||
+    isTemporary(session, 'hostname') ||
     (leaving.name === undefined && leaving.webdavHostname === undefined)
   ) {
     return true;
@@ -439,7 +449,11 @@ async function keepWhatWouldBeLost(
 
   const saved = session.sandboxes.find((sandbox) => sandbox.hostname === leaving.hostname);
   if (saved !== undefined) {
-    if (leaving.webdavHostname === undefined || saved.webdavHostname !== undefined) {
+    if (
+      leaving.webdavHostname === undefined ||
+      saved.webdavHostname !== undefined ||
+      isTemporary(session, 'webdavHostname')
+    ) {
       return true;
     }
     if (forAi) {
@@ -503,7 +517,7 @@ async function signInToKeep(
 ): Promise<WrittenSignIn | 'nothing' | undefined> {
   const top = readTopLevel(session.dwJson);
   const value = top?.password;
-  if (top === undefined || value === undefined) {
+  if (top === undefined || value === undefined || isTemporary(session, 'password')) {
     return 'nothing';
   }
   const saved = session.sandboxes.find((sandbox) => sandbox.hostname === top.hostname);
@@ -563,6 +577,7 @@ export interface SwitchOutcome {
 /**
  * Perform a switch.
  *
+ * @param confirmed the user is already on this sandbox, so a protected one is not asked about.
  * @returns the outcome on success, or undefined when the user backed out at any prompt.
  */
 export async function switchTo(
@@ -571,31 +586,35 @@ export async function switchTo(
   secrets: SecretStorageCredentialStore,
   uploads: ProphetUploads,
   forAi?: ForAi,
+  confirmed = false,
 ): Promise<SwitchOutcome | undefined> {
   const isForAi = forAi !== undefined;
-  if (target.kind === 'sandbox' && target.sandbox.protected) {
+  const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
+  const sandbox: Sandbox =
+    target.kind === 'sandbox'
+      ? target.sandbox
+      : { id: shortenHostname(hostname), hostname, protected: false, source: 'project' };
+
+  // Without one of its own it would run on the version of the sandbox being left. A file with
+  // no version at all has nothing to pass on, and Salesforce's tools work without one.
+  const needsCodeVersion =
+    hostname !== session.hostname &&
+    session.codeVersion !== undefined && chosenCodeVersion(sandbox, session) === undefined;
+  if (needsCodeVersion && isForAi) {
+    throw needsPerson(sandboxLabel(sandbox), 'has no code version');
+  }
+
+  if (target.kind === 'sandbox' && target.sandbox.protected && !confirmed) {
     if (!(await confirmProtected(target.sandbox, isForAi))) {
       return undefined;
     }
   }
-
-  const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
-  const webdavHostname = target.kind === 'sandbox' ? target.sandbox.webdavHostname : undefined;
-
-  // Only a sandbox that explicitly declares a code version changes it. Which code version a
-  // developer deploys into is their decision, not a consequence of which instance they are
-  // pointed at — so an ad-hoc target, and any sandbox without one, leaves the field untouched.
-  const codeVersion = target.kind === 'sandbox' ? target.sandbox.codeVersion : undefined;
 
   const username = await resolveUsername(target, session, isForAi);
   if (username === undefined || username === '') {
     return undefined;
   }
 
-  const sandbox: Sandbox =
-    target.kind === 'sandbox'
-      ? target.sandbox
-      : { id: shortenHostname(hostname), hostname, protected: false, source: 'project' };
   const keep = await signInToKeep(session, secrets, isForAi);
   if (keep === undefined) {
     return undefined;
@@ -612,6 +631,23 @@ export async function switchTo(
   if (!(await keepWhatWouldBeLost(hostname, session, isForAi))) {
     return undefined;
   }
+
+  const isSaved = target.kind === 'sandbox';
+  const entered = needsCodeVersion
+    ? await askForCodeVersion(sandbox, isSaved, session)
+    : undefined;
+  if (needsCodeVersion && entered === undefined) {
+    return undefined;
+  }
+  const codeVersion = entered ?? sandbox.codeVersion;
+  // Said outright when there is none: an address changed by hand can have left the upload
+  // address of the previous sandbox beside it.
+  const webdavHostname =
+    sandbox.webdavHostname ??
+    (hostname === session.hostname
+      ? undefined
+      : (readConfigEntries(session.dwJson).find((entry) => entry.hostname === hostname)
+          ?.webdavHostname ?? null));
 
   // Everything is resolved; now the single write. Worked out before uploads are stopped, so a
   // file that cannot be edited stops nothing, and re-choosing the current sandbox does not
@@ -635,13 +671,98 @@ export async function switchTo(
   if (keep !== 'nothing') {
     await keep.save();
   }
+  // An edited address is still the same sandbox, so nothing is being left.
+  if (hostname !== session.hostname && session.active?.id !== sandbox.id) {
+    keepCodeVersion(session);
+  }
   if (prepared.changed) {
     await uploads.during(prepared.write, readSession);
   }
 
+  forgetTemporary(session);
+
   // Only now, with the switch actually done, is the credential worth keeping. Storing it
   // earlier would leave an entry for an instance the developer never ended up using.
   await resolved.save();
+  if (entered !== undefined && isSaved) {
+    saveCodeVersion(sandbox, entered, session);
+  }
 
   return { description: shortenHostname(hostname) };
+}
+
+/**
+ * Bring `dw.json` in line with an edit to the sandbox in use.
+ *
+ * Without this the list says one thing and uploads do another until the next switch. Only the
+ * field that was edited is written: a code version set by hand in the file is not undone by
+ * renaming the sandbox. Clearing a code version or username leaves the file alone, because
+ * that means "this list has no opinion".
+ *
+ * @param edited the sandbox as it was before the edit.
+ * @param session the workspace as it was before the edit.
+ * @returns 'not-needed' when the edit does not concern the file, or 'declined' when the user
+ *   backed out of a question and the file still has the old details.
+ */
+export async function applyEdit(
+  edited: Sandbox,
+  changes: SandboxChanges,
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
+): Promise<'applied' | 'not-needed' | 'declined'> {
+  if (session.active?.id !== edited.id || session.active.source !== edited.source) {
+    return 'not-needed';
+  }
+  const fresh = readSession();
+  const updated =
+    fresh.kind === 'ready'
+      ? fresh.sandboxes.find((s) => s.id === edited.id && s.source === edited.source)
+      : undefined;
+  if (updated === undefined) {
+    return 'not-needed';
+  }
+
+  const top = readTopLevel(session.dwJson);
+  const username = top?.username ?? session.username;
+  const movesSignIn =
+    updated.hostname !== edited.hostname ||
+    (typeof changes.username === 'string' && updated.username !== username);
+  const details: Partial<SwitchPatch> = {
+    ...(typeof changes.codeVersion === 'string' && updated.codeVersion !== undefined
+      ? { codeVersion: updated.codeVersion }
+      : {}),
+    ...(changes.webdavHostname === undefined
+      ? {}
+      : { webdavHostname: updated.webdavHostname ?? null }),
+  };
+  if (!movesSignIn && Object.keys(details).length === 0) {
+    return 'not-needed';
+  }
+
+  // A different address or username needs a different password, so it is a switch in all but
+  // name. So is a file that has no sign-in yet.
+  if (movesSignIn || username === undefined || top?.password === undefined) {
+    const outcome = await switchTo(
+      { kind: 'sandbox', sandbox: updated },
+      session,
+      secrets,
+      uploads,
+      undefined,
+      updated.hostname === session.hostname,
+    );
+    return outcome === undefined ? 'declined' : 'applied';
+  }
+
+  const prepared = prepareSwitch(session.file, {
+    hostname: updated.hostname,
+    username,
+    password: top.password,
+    ...details,
+  });
+  if (!prepared.changed) {
+    return 'not-needed';
+  }
+  await uploads.during(prepared.write, readSession);
+  return 'applied';
 }

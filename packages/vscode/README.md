@@ -161,7 +161,7 @@ Two things it cannot do anything about:
 Almost everything lives in the sandbox picker — click the status bar indicator.
 
 - **A row** switches to that sandbox.
-- **The pencil** on a row edits it.
+- **The pencil** on a row edits it. If it is the sandbox you are on, `dw.json` is updated too.
 - **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, its
   storefront aliases, passwords and keys, removing it from your list.
 - **Sites…** at the bottom of the picker manages the sites every sandbox can open. It
@@ -337,11 +337,29 @@ directory is redirected to a network share.
 
 ## Code version
 
-Switching leaves `dw.json`'s `code-version` **alone** unless a sandbox explicitly declares
-one, in your list or in the file's own `configs`. Which code version you deploy into is your decision, not a property of the instance you
-happen to be pointed at, so nothing changes it behind your back. Set `codeVersion` on an entry
-only for an instance that genuinely needs a different one — and nothing is validated, so if
-the version does not exist, Prophet will tell you at upload time.
+Each sandbox keeps its own code version, so one never runs on the version of the sandbox you
+used before it.
+
+- **No version saved yet?** You are asked for it the first time you switch there, and only then.
+- **Switching away from a sandbox with none saved?** The one in `dw.json` is saved for it, unless
+  the sandbox is in a list you share with your team. Then you are asked when you come back.
+
+The name is not checked. If the version does not exist, Prophet tells you when it uploads.
+
+## Changing `dw.json` by hand
+
+Change the code version, username, upload address or password in the file, and you are asked
+what to do with it:
+
+- **Save** keeps it for the sandbox you are on. For a password you are asked whether it is your
+  Business Manager password or a WebDAV key. Either one goes to your keychain, never to the list.
+- **Use temporarily** leaves it in `dw.json` until you switch. After that the saved details are
+  used again. To go back sooner, choose the same sandbox in the status bar. A temporary password
+  is not kept anywhere, so keep your own copy of a key.
+
+Change the address to one of your saved sandboxes and you are offered a proper switch to it, with
+its saved username, password and code version. Say no and `dw.json` stays as you typed it. An
+address that is not in your list can be added to it.
 
 ## Your `dw.json` survives intact
 

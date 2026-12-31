@@ -18,6 +18,7 @@ import { registerCommands, runPageRequest } from './commands';
 import { warnAboutExpiry } from './expiry-warning';
 import { FileChanges } from './file-changes';
 import { warnAboutExposure } from './git-warning';
+import { HandEdits } from './hand-edits';
 import { offerImport } from './import-configs';
 import { personalListPath } from './list-files';
 import { warnAboutMismatch } from './mismatch-warning';
@@ -26,6 +27,7 @@ import { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
 import { SignInPage } from './sign-in-page';
 import { StatusBar } from './status-bar';
+import { rememberTemporaryIn } from './temporary';
 
 /** Debounce for filesystem events, which arrive in bursts when a tool rewrites a file. */
 const REFRESH_DEBOUNCE_MS = 150;
@@ -36,7 +38,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const diagnosticsChannel = vscode.window.createOutputChannel('SFCC Sandbox Switcher');
   context.subscriptions.push(statusBar, diagnosticsChannel);
 
-  const uploads = new ProphetUploads();
+  rememberTemporaryIn(context.workspaceState);
+  const handEdits = new HandEdits(secrets, () => uploads, () => refresh());
+  const uploads: ProphetUploads = new ProphetUploads(undefined, (written) => handEdits.accept(written));
 
   /** Holds what is not tied to a project: the personal list, and the command for AI tools. */
   const home = userConfigDir();
@@ -66,6 +70,7 @@ export function activate(context: vscode.ExtensionContext): void {
     aiRequests.update(session);
     askOneThing();
     void uploads.notice(session);
+    void handEdits.notice(session);
     void page.update();
     checkExpiry();
   };

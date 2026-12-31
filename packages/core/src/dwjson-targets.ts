@@ -81,7 +81,8 @@ export interface SwitchPatch {
   username: string;
   password: string;
   codeVersion?: string;
-  webdavHostname?: string;
+  /** Null takes it out of the file. Left out, one written for this sandbox stays. */
+  webdavHostname?: string | null;
 }
 
 function text(value: unknown): string | undefined {
@@ -403,9 +404,11 @@ export function switchDwJson(
   // An upload address belongs to one sandbox. Left behind, it sends Salesforce's tools to the
   // previous one even though the hostname beside it is right.
   const webdavHostname =
-    patch.webdavHostname ??
-    (details === undefined ? undefined : readField(details, 'webdavHostname')) ??
-    (moved ? undefined : readField(root, 'webdavHostname'));
+    patch.webdavHostname === null
+      ? undefined
+      : (patch.webdavHostname ??
+        (details === undefined ? undefined : readField(details, 'webdavHostname')) ??
+        (moved ? undefined : readField(root, 'webdavHostname')));
   editor.setField([], 'webdavHostname', webdavHostname);
 
   // A name is a promise about which sandbox this is. Asking Salesforce's CLI for "dev" must
@@ -440,7 +443,7 @@ export function switchDwJson(
     editor.setField(at, 'codeVersion', patch.codeVersion);
   }
   if (patch.webdavHostname !== undefined) {
-    editor.setField(at, 'webdavHostname', patch.webdavHostname);
+    editor.setField(at, 'webdavHostname', patch.webdavHostname ?? undefined);
   }
   // Refreshed where they are already written, never introduced: an entry without a password is
   // usually one whose owner signs in through the browser.

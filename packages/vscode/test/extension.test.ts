@@ -792,6 +792,7 @@ describe('an address typed by hand', () => {
       items.find((item) => item.label.includes('Business Manager password')),
     );
     responses.inputBox.push('password-for-the-new-box');
+    responses.inputBox.push('version7'); // its code version
     responses.informationMessage.push('Save it');
     responses.inputBox.push('scratch');
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
@@ -805,6 +806,7 @@ describe('an address typed by hand', () => {
     };
     expect(list.sandboxes.map((entry) => entry.id)).toEqual(['dev', 'scratch']);
     expect(list.sandboxes[1]?.hostname).toBe('wxyz-009.dx.commercecloud.salesforce.com');
+    expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('version7');
   });
 
   it('does not offer when the target was already saved', async () => {

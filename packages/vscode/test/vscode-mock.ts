@@ -417,7 +417,11 @@ export const window = {
     return lastPanel;
   },
 
-  async showQuickPick(items: unknown): Promise<unknown> {
+  async showQuickPick(items: unknown, options?: { ignoreFocusOut?: boolean }): Promise<unknown> {
+    // Clicking elsewhere is how people close a menu. Only a box somebody types into may stay.
+    if (options?.ignoreFocusOut === true) {
+      throw new Error('A menu must close when the user clicks outside it.');
+    }
     const queued = responses.quickPick.shift();
     return typeof queued === 'function'
       ? (queued as (items: unknown) => unknown)(items)

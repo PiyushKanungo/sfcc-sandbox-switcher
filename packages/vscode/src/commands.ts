@@ -123,7 +123,7 @@ async function runSwitch(context: CommandContext, reported: Set<string>): Promis
 
   if (choice.kind === 'edit') {
     // Straight to the fields — they clicked the pencil on a specific row.
-    await editSandboxEntry(choice.sandbox, ready);
+    await editSandboxEntry(choice.sandbox, ready, context);
     context.refresh();
     return;
   }
@@ -254,7 +254,7 @@ export async function runPageRequest(
       if (request.action === 'add-sign-in') {
         await addSignIn(target, ready, context);
       } else if (request.action === 'edit-sandbox') {
-        await editSandboxEntry(target.sandbox, ready);
+        await editSandboxEntry(target.sandbox, ready, context);
       } else if (request.action === 'set-key') {
         await setKey(target, ready, context);
       } else if (request.action === 'forget-key') {
@@ -351,7 +351,7 @@ export function registerCommands(context: CommandContext): vscode.Disposable[] {
 
     command('sfccSandboxSwitcher.editSandbox', async () => {
       const ready = context.requireReady();
-      if (ready !== undefined && (await editSandbox(ready))) {
+      if (ready !== undefined && (await editSandbox(ready, context))) {
         context.refresh();
       }
     }),

@@ -119,7 +119,6 @@ export async function chooseAiTools(
       canPickMany: true,
       title: 'AI tools that can check and switch your sandbox',
       placeHolder: 'A few lines are added to each ticked file, and taken out when you untick it',
-      ignoreFocusOut: true,
     },
   );
   if (picked === undefined) {

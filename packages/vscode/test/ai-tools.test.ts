@@ -42,11 +42,12 @@ const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const LIST = [
-  { id: 'dev', hostname: DEV, username: 'user' },
-  { id: 'uat', label: 'UAT box', hostname: UAT, username: 'user' },
-  { id: 'shared', hostname: host('abcd-003'), username: 'user', protected: true },
-  { id: 'new', hostname: host('abcd-004'), username: 'user' },
-  { id: 'nobody', hostname: host('abcd-005') },
+  { id: 'dev', hostname: DEV, username: 'user', codeVersion: 'v1' },
+  { id: 'uat', label: 'UAT box', hostname: UAT, username: 'user', codeVersion: 'v1' },
+  { id: 'shared', hostname: host('abcd-003'), username: 'user', protected: true, codeVersion: 'v1' },
+  { id: 'new', hostname: host('abcd-004'), username: 'user', codeVersion: 'v1' },
+  { id: 'nobody', hostname: host('abcd-005'), codeVersion: 'v1' },
+  { id: 'versionless', hostname: host('abcd-006'), username: 'user' },
 ];
 
 let open: AiRequests[] = [];

@@ -17,7 +17,16 @@ import * as vscode from 'vscode';
 import { PROTECTED_DETAIL, offerToAdd } from './add-sandbox';
 import { listFileFor } from './list-files';
 import { promptForAliases } from './storefronts';
+import type { ProphetUploads } from './prophet';
+import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
+import { applyEdit } from './switch';
+
+/** What is needed to carry an edit through to `dw.json`. */
+export interface EditContext {
+  secrets: SecretStorageCredentialStore;
+  uploads: ProphetUploads;
+}
 
 interface FieldItem extends vscode.QuickPickItem {
   field: keyof SandboxChanges;
@@ -47,7 +56,7 @@ function fieldItems(sandbox: Sandbox): FieldItem[] {
       field: 'codeVersion',
       label: 'Code version',
       description: shown(sandbox.codeVersion),
-      detail: 'Written on switch. Clear it to leave dw.json’s code version alone',
+      detail: 'Written to dw.json when this sandbox is in use. Clear it to be asked again on the next switch',
       clearable: true,
     },
     {
@@ -178,7 +187,10 @@ async function askForValue(
  *
  * @returns true when something was written, so the caller knows to refresh.
  */
-export async function editSandbox(session: Session & { kind: 'ready' }): Promise<boolean> {
+export async function editSandbox(
+  session: Session & { kind: 'ready' },
+  context: EditContext,
+): Promise<boolean> {
   if (session.sandboxes.length === 0) {
     await offerToAdd('There are no sandboxes to edit yet.', session);
     return false;
@@ -197,7 +209,7 @@ export async function editSandbox(session: Session & { kind: 'ready' }): Promise
     return false;
   }
 
-  return editSandboxEntry(pickedSandbox.sandbox, session);
+  return editSandboxEntry(pickedSandbox.sandbox, session, context);
 }
 
 /**
@@ -211,6 +223,7 @@ export async function editSandbox(session: Session & { kind: 'ready' }): Promise
 export async function editSandboxEntry(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
+  context: EditContext,
 ): Promise<boolean> {
   const pickedField = await vscode.window.showQuickPick(fieldItems(sandbox), {
     title: `Edit ${sandboxLabel(sandbox)} — which field?`,
@@ -233,10 +246,29 @@ export async function editSandboxEntry(
       );
       return false;
     }
-    vscode.window.setStatusBarMessage(`$(check) Updated ${sandboxLabel(sandbox)}`, 4000);
-    return true;
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not update sandbox: ${(error as Error).message}`);
     return false;
   }
+
+  const name = sandboxLabel(sandbox);
+  try {
+    const result = await applyEdit(sandbox, changes, session, context.secrets, context.uploads);
+    if (result === 'declined') {
+      void vscode.window.showWarningMessage(
+        `"${name}" is updated in your list, but dw.json still has the old details. Choose it in ` +
+          'the status bar to use the new ones.',
+      );
+    } else {
+      vscode.window.setStatusBarMessage(
+        `$(check) Updated ${name}${result === 'applied' ? ' and dw.json' : ''}`,
+        4000,
+      );
+    }
+  } catch (error) {
+    void vscode.window.showErrorMessage(
+      `"${name}" is updated in your list, but dw.json could not be: ${(error as Error).message}`,
+    );
+  }
+  return true;
 }
