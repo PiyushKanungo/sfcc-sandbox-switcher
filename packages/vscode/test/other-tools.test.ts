@@ -25,7 +25,7 @@ import {
 import * as mock from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
-const NO_WAIT = { address: 0, details: 0, connect: 0 };
+const NO_WAIT = { address: 0, details: 0, poll: 10, finish: 1000 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const QA = host('abcd-003');
@@ -220,7 +220,7 @@ describe('starting Prophet uploads again', () => {
   });
 
   describe('when the address stayed the same', () => {
-    const DETAILS = { address: 0, details: 150, connect: 0 };
+    const DETAILS = { ...NO_WAIT, details: 150 };
     const version = (codeVersion: string) => (): void =>
       fs.writeFileSync(dwJson(), JSON.stringify({ ...read(), 'code-version': codeVersion }));
     const press = (name = 'dev'): void => {
@@ -289,9 +289,90 @@ describe('starting Prophet uploads again', () => {
     });
   });
 
-  describe('on the wrong code version', () => {
-    const CONNECT = { ...NO_WAIT, connect: 200 };
+  describe('during the first upload', () => {
+    const cartridgeFile = (name: string): string => {
+      const file = path.join(dir, 'app_storefront', 'cartridge', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'changed');
+      return file;
+    };
+    const change = (file: string): void => {
+      const watcher = mock.watchers.find(({ glob }) => glob === '**/cartridge/**');
+      watcher?.fire(mock.Uri.file(file));
+    };
+    const begin = async (): Promise<void> => {
+      prophet.busy = true;
+      responses.informationMessage.push('Start uploading to uat');
+      await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
+      await settle(40);
+    };
+    const ready = (): boolean => shown.statusMessages.join().includes('Ready: saves now upload');
 
+    it('says to wait, and then that saves count', async () => {
+      await begin();
+      expect(shown.statusMessages.join()).toContain('Wait before saving');
+      expect(ready()).toBe(false);
+      prophet.messages.push('Cartridges uploaded successfully', 'Watching files');
+      await settle(40);
+      expect(ready()).toBe(true);
+      expect(shown.warnings).toEqual([]);
+    });
+
+    it('names files that changed too early, and nothing else', async () => {
+      const before = cartridgeFile('before.js');
+      fs.utimesSync(before, new Date(0), new Date(0));
+      await begin();
+      change(before);
+      change(path.dirname(before));
+      change(cartridgeFile(path.join('node_modules', 'dependency.js')));
+      change(cartridgeFile('Cart.js'));
+      prophet.messages.push('Watching files');
+      await settle(40);
+      expect(shown.warnings).toEqual([
+        'Cart.js changed before Prophet was ready, so it may be missing on uat. Save it again.',
+      ]);
+      expect(mock.watchers.find(({ glob }) => glob === '**/cartridge/**')?.disposed).toBe(true);
+    });
+
+    it('names only a few of many', async () => {
+      await begin();
+      ['a.js', 'b.js', 'c.js', 'd.js', 'e.js'].forEach((name) => change(cartridgeFile(name)));
+      prophet.messages.push('Watching files');
+      await settle(40);
+      expect(shown.warnings.join()).toContain('a.js, b.js, c.js and 2 more changed');
+    });
+
+    it('knows that it is ready when saves have pushed the line out of the log', async () => {
+      await begin();
+      prophet.messages.splice(0, prophet.messages.length, '[U 10:00:00] app/cartridge/a.js');
+      await settle(40);
+      expect(ready()).toBe(true);
+    });
+
+    it('says so when Prophet gives up, but not while it tries again', async () => {
+      await begin();
+      prophet.messages.push('Error: "app_storefront" timeout', 'Trying to re-upload cartridge "x"');
+      await settle(40);
+      expect(shown.warnings).toEqual([]);
+      prophet.messages.push('Error: timeout');
+      await settle(40);
+      expect(shown.warnings.join()).toContain('stopped before it had uploaded everything to uat');
+      expect(ready()).toBe(false);
+    });
+
+    it('goes quiet when uploads are stopped', async () => {
+      await begin();
+      change(cartridgeFile('Cart.js'));
+      prophet.run('disable.upload');
+      await settle(40);
+      prophet.messages.push('Watching files');
+      await settle(40);
+      expect(ready()).toBe(false);
+      expect(shown.warnings).toEqual([]);
+    });
+  });
+
+  describe('on the wrong code version', () => {
     it.each([
       ['the active one', 'v1'],
       ['another one', 'v0'],
@@ -301,7 +382,7 @@ describe('starting Prophet uploads again', () => {
       const move = (): void =>
         fs.writeFileSync(dwJson(), JSON.stringify({ ...read(), hostname: UAT }));
       responses.informationMessage.push('Start uploading to uat');
-      await new ProphetUploads(CONNECT).during(move, readSession);
+      await new ProphetUploads(NO_WAIT).during(move, readSession);
       await settle(50);
       expect(prophet.uploading).toBeUndefined();
       expect(shown.warnings.join()).toContain(`started on code version "${used}"`);
@@ -311,7 +392,7 @@ describe('starting Prophet uploads again', () => {
       prophet.version = () => (prophet.startedAt.length === 1 ? 'v0' : 'v1');
       responses.informationMessage.push('Start uploading to uat');
       responses.warningMessage.push('Start uploading to uat');
-      await new ProphetUploads(CONNECT).during(point(UAT), readSession);
+      await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
       await settle(50);
       expect(prophet.uploading).toBe(UAT);
       expect(shown.warnings).toHaveLength(1);
@@ -320,7 +401,7 @@ describe('starting Prophet uploads again', () => {
     it('is not reported as uploading when Prophet cannot connect', async () => {
       prophet.refuses = true;
       responses.informationMessage.push('Start uploading to uat');
-      await new ProphetUploads(CONNECT).during(point(UAT), readSession);
+      await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
       await settle(50);
       expect(shown.warnings.join()).toContain('could not connect to uat');
     });

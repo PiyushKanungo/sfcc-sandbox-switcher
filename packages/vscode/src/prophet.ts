@@ -20,6 +20,7 @@ import {
   shortenHostname,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { EarlySaves } from './early-saves';
 import type { Session } from './session';
 
 const PROPHET_ID = 'SqrTT.prophet';
@@ -42,11 +43,13 @@ export interface Waits {
    * has read them. On a real project 2.5 seconds was too short, and 12 was enough.
    */
   details: number;
-  /** For Prophet to connect, which is when it says which code version it uploads to. */
-  connect: number;
+  /** Between two looks at how far the first upload is. */
+  poll: number;
+  /** For the first upload. Long, because it can also be waiting for an answer from the person. */
+  finish: number;
 }
 
-const WAITS: Waits = { address: 2500, details: 12_000, connect: 10_000 };
+const WAITS: Waits = { address: 2500, details: 12_000, poll: 2000, finish: 30 * 60_000 };
 const ATTEMPTS = 6;
 
 type Ready = Session & { kind: 'ready' };
@@ -79,6 +82,16 @@ function versionIn(log: string): string | undefined {
     // Without that warning, it is the one that is active on the sandbox.
     /Current active version is: '([^']*)'/.exec(log)?.[1];
   return version === 'undefined' ? undefined : version;
+}
+
+/** Whether saves are uploaded. Its log is short, so the line can be gone after a few of them. */
+function isWatching(log: string): boolean {
+  return /^Watching files$/m.test(log) || /^\[[UCD] \d/m.test(log);
+}
+
+/** Prophet tries a few times and says so. An error that is not followed by that is the end. */
+function hasGivenUp(log: string): boolean {
+  return log.lastIndexOf('\nError: ') > log.lastIndexOf('\nTrying to re-upload');
 }
 
 export class ProphetUploads {
@@ -305,7 +318,8 @@ export class ProphetUploads {
         const using = this.addressIn(await this.log());
         if (using === undefined || using === hostname) {
           this.waiting = false;
-          await this.confirm(offered, target.codeVersion);
+          progress.dispose();
+          await this.follow(offered, target.codeVersion);
           return;
         }
 
@@ -323,46 +337,80 @@ export class ProphetUploads {
     );
   }
 
-  /** Say that uploads run, once Prophet has connected to the right code version. */
-  private async confirm(started: Ready, expected: string | undefined): Promise<void> {
+  /**
+   * Follow uploads that were just started until saves count.
+   *
+   * Prophet uploads every cartridge first and only then watches for changes. A file saved in
+   * between never reaches the sandbox, and Prophet does not say so.
+   */
+  private async follow(started: Ready, expected: string | undefined): Promise<void> {
     const name = nameOf(started);
-    const giveUpAt = Date.now() + this.waits.connect;
-    for (;;) {
-      const log = await this.log();
-      const said = log === undefined ? '' : sinceStart(log);
-      if (/^(Stopping|Restarting)$/m.test(said)) {
-        // Something else took over, and says so itself.
-        return;
-      }
-      if (said.includes('Unable validate connection!')) {
-        void vscode.window.showWarningMessage(
-          `Prophet could not connect to ${name}, so nothing is being uploaded. Check its code ` +
-            'version and its password or key.',
-        );
-        return;
-      }
-      const version = versionIn(said);
-      if (version !== undefined && expected !== undefined && version !== expected) {
-        await vscode.commands.executeCommand(STOP);
-        this.waiting = true;
-        const again = `Start uploading to ${name}`;
-        // Not waited for, or it would still say that uploads are starting.
-        this.startWhen(
-          vscode.window.showWarningMessage(
-            `Prophet started on code version "${version}" and dw.json says "${expected}", so its ` +
-              'uploads were stopped again.',
+    const early = new EarlySaves();
+    const status = vscode.window.setStatusBarMessage(
+      `$(sync~spin) Uploading all cartridges to ${name}. Wait before saving…`,
+    );
+    const giveUpAt = Date.now() + this.waits.finish;
+    let reported = false;
+    let connected = false;
+    try {
+      do {
+        const log = await this.log();
+        if (log === undefined && !reported) {
+          vscode.window.setStatusBarMessage(
+            `$(check) Prophet has started on ${name}. Saves count once its first upload is done`,
+            8000,
+          );
+          return;
+        }
+        reported = true;
+        const said = sinceStart(log ?? '');
+        if (/^(Stopping|Restarting)$/m.test(said)) {
+          // Something else took over, and says so itself.
+          return;
+        }
+        if (said.includes('Unable validate connection!')) {
+          void vscode.window.showWarningMessage(
+            `Prophet could not connect to ${name}, so nothing is being uploaded. Check its code ` +
+              'version and its password or key.',
+          );
+          return;
+        }
+        const version = versionIn(said);
+        if (version !== undefined && expected !== undefined && version !== expected) {
+          await vscode.commands.executeCommand(STOP);
+          this.waiting = true;
+          const again = `Start uploading to ${name}`;
+          // Not waited for, or it would still say that uploads are running.
+          this.startWhen(
+            vscode.window.showWarningMessage(
+              `Prophet started on code version "${version}" and dw.json says "${expected}", so its ` +
+                'uploads were stopped again.',
+              again,
+            ),
             again,
-          ),
-          again,
-          started,
-        );
-        return;
-      }
-      if (log === undefined || version !== undefined || Date.now() >= giveUpAt) {
-        vscode.window.setStatusBarMessage(`$(check) Prophet is uploading to ${name}`, 4000);
-        return;
-      }
-      await pause(Math.min(250, this.waits.connect));
+            started,
+          );
+          return;
+        }
+        if (isWatching(said)) {
+          vscode.window.setStatusBarMessage(`$(check) Ready: saves now upload to ${name}`, 6000);
+          early.warn(name);
+          return;
+        }
+        if (hasGivenUp(said)) {
+          void vscode.window.showWarningMessage(
+            `Prophet stopped before it had uploaded everything to ${name}. The reason is in its ` +
+              'output, under "Prophet Uploader".',
+          );
+          return;
+        }
+        connected ||= version !== undefined;
+        // Often until the version is known, because a wrong one has to be stopped quickly.
+        await pause(connected ? this.waits.poll : Math.min(250, this.waits.poll));
+      } while (Date.now() < giveUpAt);
+    } finally {
+      status.dispose();
+      early.dispose();
     }
   }
 

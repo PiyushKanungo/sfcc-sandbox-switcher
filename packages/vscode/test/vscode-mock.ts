@@ -229,7 +229,7 @@ export function setWorkspaceFolder(fsPath: string): void {
 /** Every file watcher created, so a test can check what is watched and report a change. */
 export const watchers: Array<{
   glob: string | RelativePattern;
-  fire: () => void;
+  fire: (uri?: Uri) => void;
   disposed: boolean;
 }> = [];
 
@@ -532,10 +532,10 @@ export const workspace = {
   },
 
   createFileSystemWatcher(glob: string | RelativePattern) {
-    const watcher = { glob, fire: (): void => undefined, disposed: false };
+    const watcher = { glob, fire: (_uri?: Uri): void => undefined, disposed: false };
     watchers.push(watcher);
     return {
-      onDidChange: (handler: () => void) => {
+      onDidChange: (handler: (uri?: Uri) => void) => {
         watcher.fire = handler;
         return noopDisposable;
       },
@@ -612,6 +612,8 @@ export const prophet = {
   /** The version that is active on the sandbox. */
   activeVersion: 'v1',
   refuses: false,
+  /** Set to keep it busy with its first upload until the test says `Watching files`. */
+  busy: false,
   startedAt: [] as number[],
   /** Reads the address in `dw.json`; set by the test. */
   address: (): string => '',
@@ -650,6 +652,9 @@ export const prophet = {
       }
       this.messages.push(`Current active version is: '${this.activeVersion}'`);
     }
+    if (!this.refuses && !this.busy) {
+      this.messages.push('Watching files');
+    }
   },
 
   reset(): void {
@@ -661,6 +666,7 @@ export const prophet = {
     this.version = undefined;
     this.activeVersion = 'v1';
     this.refuses = false;
+    this.busy = false;
     this.startedAt.length = 0;
     this.messages.length = 0;
     this.stoppedWhile.length = 0;

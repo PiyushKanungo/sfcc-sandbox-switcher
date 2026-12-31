@@ -242,6 +242,10 @@ short on a real project. Once connected, Prophet names the active code version, 
 uploads to a different one. That is compared too. A stale password cannot be told apart from a
 wrong one.
 
+Prophet watches for changes only after its first full upload, 34 to 48 seconds on a real project.
+Files changed before its `Watching files` message are never uploaded, so the status bar says to wait
+until then, and the files that changed are named.
+
 ### Only the shallowest dw.json is used
 
 Prophet globs `**/dw.{js,json}`, sorts matches by path depth and takes the shallowest
