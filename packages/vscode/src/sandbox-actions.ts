@@ -6,14 +6,13 @@
  * this extension by a colleague has no reason to suspect five of its eight commands exist.
  *
  * These are the actions that apply to *one* sandbox, so they belong to the row rather than to
- * a menu somewhere else. Password rotation deliberately lives elsewhere: it usually covers
- * several instances at once, and putting it here would suggest otherwise.
+ * a menu somewhere else. Changing a password deliberately lives elsewhere: it usually
+ * covers several instances at once, and putting it here would suggest otherwise.
  */
 
 import {
   type Sandbox,
   businessManagerUrl,
-  credentialAccount,
   loadSandboxes,
   logsUrl,
   sandboxLabel,
@@ -26,7 +25,6 @@ import {
   type Storefront,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
-import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { listFileFor } from './list-files';
 import { removeSandboxEntry } from './remove-sandbox';
@@ -38,7 +36,7 @@ import {
   promptForStorefront,
 } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
-import { offerToReplaceActivePassword } from './update-password';
+import { expiryOf, readKey, signInTargets } from './sign-ins';
 
 /** What the caller should do afterwards. */
 export interface ActionOutcome {
@@ -48,17 +46,6 @@ export interface ActionOutcome {
 
 interface ActionItem extends vscode.QuickPickItem {
   run: () => Promise<boolean>;
-}
-
-/** The username a credential for this sandbox would be filed under, if there is one. */
-function usernameFor(
-  sandbox: Sandbox,
-  session: Session & { kind: 'ready' },
-): string | undefined {
-  const username =
-    sandbox.username ??
-    session.username;
-  return username === undefined || username === '' ? undefined : username;
 }
 
 async function openBusinessManager(sandbox: Sandbox): Promise<boolean> {
@@ -230,40 +217,6 @@ async function openSite(sandbox: Sandbox, storefront: Storefront): Promise<void>
   }
 }
 
-async function forgetPassword(
-  sandbox: Sandbox,
-  session: Session & { kind: 'ready' },
-  secrets: SecretStorageCredentialStore,
-  uploads: ProphetUploads,
-): Promise<boolean> {
-  const username = usernameFor(sandbox, session);
-  if (username === undefined) {
-    void vscode.window.showInformationMessage(
-      'No username is configured for this sandbox, so there is no stored password to forget.',
-    );
-    return false;
-  }
-
-  const account = credentialAccount(username, sandbox.hostname);
-  if ((await secrets.get(account)) === undefined) {
-    void vscode.window.showInformationMessage('No password is stored for this sandbox.');
-    return false;
-  }
-
-  await secrets.delete(account);
-
-  // Same rule as everywhere else: if this is the instance in use, a switch cannot collect the
-  // replacement, so it is offered directly.
-  await offerToReplaceActivePassword(
-    session,
-    secrets,
-    `Forgot the stored password for ${sandboxLabel(sandbox)}.`,
-    [sandbox.hostname],
-    uploads,
-  );
-  return false;
-}
-
 /**
  * Show the actions for one sandbox.
  *
@@ -285,8 +238,9 @@ export async function showSandboxActions(
   sandbox: Sandbox,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
-  uploads: ProphetUploads,
 ): Promise<ActionOutcome> {
+  const signIn = signInTargets(session).find((target) => target.sandbox.id === sandbox.id);
+  const key = signIn && (await readKey(secrets, signIn.account));
   const items: ActionItem[] = [
     {
       label: '$(tools) Open Business Manager',
@@ -312,9 +266,15 @@ export async function showSandboxActions(
       run: () => openLogs(sandbox),
     },
     {
-      label: '$(circle-slash) Forget stored password',
-      detail: 'You will be asked for it the next time you switch here',
-      run: () => forgetPassword(sandbox, session, secrets, uploads),
+      label: '$(key) Passwords and keys',
+      detail:
+        key === undefined
+          ? 'Change what you sign in with, or add a key'
+          : `Signs in with its own WebDAV key · ${expiryOf(key).text}`,
+      run: async () => {
+        await vscode.commands.executeCommand('sfccSandboxSwitcher.updatePassword');
+        return false;
+      },
     },
     {
       label: '$(trash) Remove from list',

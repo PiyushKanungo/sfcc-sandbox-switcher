@@ -173,7 +173,10 @@ Project entries win on id collision.
 
 ### Credentials — never in a file
 
-- **VS Code:** the built-in `SecretStorage` API.
+- **VS Code:** the built-in `SecretStorage` API. A password is filed under `username@hostname`
+  and a WebDAV access key separately, under `webdav-key:username@hostname`, with the date it was
+  saved. When both exist the key is used, because a sandbox with a key refuses the password for
+  WebDAV. Keeping them apart is what stops a password change overwriting a key.
 - **CLI, macOS:** `security add-generic-password` / `find-generic-password`.
 - **CLI, Windows:** DPAPI via PowerShell `ConvertFrom/To-SecureString`, which encrypts per
   user and machine.

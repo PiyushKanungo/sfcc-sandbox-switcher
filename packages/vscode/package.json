@@ -1,7 +1,7 @@
 {
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
-  "description": "See which SFCC sandbox you are pointed at, switch instances without editing dw.json, and keep Business Manager passwords out of plaintext.",
+  "description": "See which SFCC sandbox you are pointed at, switch instances without editing dw.json, and keep your passwords and access keys in one place.",
   "version": "0.7.1",
   "license": "MIT",
   "publisher": "piyushkanungo",
@@ -73,12 +73,12 @@
       },
       {
         "command": "sfccSandboxSwitcher.updatePassword",
-        "title": "Update or Forget Passwords",
+        "title": "Passwords and Keys",
         "category": "SFCC Sandbox"
       },
       {
         "command": "sfccSandboxSwitcher.clearCredential",
-        "title": "Forget Stored Password for Active Sandbox",
+        "title": "Forget Stored Password or Key for Active Sandbox",
         "category": "SFCC Sandbox"
       },
       {

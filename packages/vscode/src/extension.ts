@@ -11,13 +11,15 @@
  */
 
 import * as vscode from 'vscode';
-import { registerCommands } from './commands';
+import { registerCommands, runPageRequest } from './commands';
+import { warnAboutExpiry } from './expiry-warning';
 import { warnAboutExposure } from './git-warning';
 import { offerImport } from './import-configs';
 import { warnAboutMismatch } from './mismatch-warning';
 import { ProphetUploads } from './prophet';
 import { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
+import { SignInPage } from './sign-in-page';
 import { StatusBar } from './status-bar';
 
 /** Debounce for filesystem events, which arrive in bursts when a tool rewrites a file. */
@@ -43,6 +45,18 @@ export function activate(context: vscode.ExtensionContext): void {
     warnAboutMismatch(session, warnedAbout);
     offerImport(session, context.workspaceState);
     void uploads.notice(session);
+    void page.update();
+    checkExpiry();
+  };
+
+  /** Once a day, since a window can stay open for weeks. */
+  let expiryCheckedOn = '';
+  const checkExpiry = (): void => {
+    const today = new Date().toDateString();
+    if (session.kind === 'ready' && today !== expiryCheckedOn) {
+      expiryCheckedOn = today;
+      void warnAboutExpiry(session, secrets, context.globalState);
+    }
   };
 
   const scheduleRefresh = (): void => {
@@ -113,6 +127,26 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
+  const page = new SignInPage(
+    secrets,
+    () => (session.kind === 'ready' ? session : undefined),
+    async (request) => {
+      try {
+        await runPageRequest(request, { refresh, requireReady, secrets, uploads });
+      } catch (error) {
+        // Describes the operation, never the value it handled.
+        void vscode.window.showErrorMessage(
+          `SFCC Sandbox Switcher: ${(error as Error).message || 'something went wrong.'}`,
+        );
+      }
+    },
+  );
+  context.subscriptions.push(
+    page,
+    // Another window saving a key is a change to this page too.
+    context.secrets.onDidChange(() => void page.update()),
+  );
+
   context.subscriptions.push(
     ...registerCommands({
       refresh,
@@ -120,6 +154,7 @@ export function activate(context: vscode.ExtensionContext): void {
       requireReady,
       secrets,
       uploads,
+      page,
       diagnosticsChannel,
       // Read from the host rather than hardcoded, so a rename or a fork reports itself
       // honestly in diagnostics.

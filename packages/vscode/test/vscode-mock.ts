@@ -126,7 +126,51 @@ export const shown = {
   inputRejections: [] as string[],
 };
 
+/** The most recently opened page, so a test can read what it was sent and press its buttons. */
+export let lastPanel: TestWebviewPanel | undefined;
+
+export const ViewColumn = { Active: -1 } as const;
+
+export class TestWebviewPanel {
+  /** Everything the extension sent to the page. */
+  readonly sent: unknown[] = [];
+  revealed = 0;
+  private receive: ((message: unknown) => unknown) | undefined;
+  private disposed: (() => void) | undefined;
+
+  readonly webview = {
+    html: '',
+    onDidReceiveMessage: (handler: (message: unknown) => unknown): void => {
+      this.receive = handler;
+    },
+    postMessage: async (message: unknown): Promise<boolean> => {
+      this.sent.push(message);
+      return true;
+    },
+  };
+
+  constructor(readonly title: string) {}
+
+  /** Say something as the page would, and wait for the extension to finish with it. */
+  async say(message: unknown): Promise<void> {
+    await this.receive?.(message);
+  }
+
+  onDidDispose(handler: () => void): void {
+    this.disposed = handler;
+  }
+
+  reveal(): void {
+    this.revealed += 1;
+  }
+
+  dispose(): void {
+    this.disposed?.();
+  }
+}
+
 export function resetMock(): void {
+  lastPanel = undefined;
   lastStatusBarItem = undefined;
   lastQuickPick = undefined;
   prophet.reset();
@@ -213,12 +257,23 @@ export const window = {
     // so a flow that changes something from a row and then asks the user to choose one is
     // two interactions on one picker. The mock has to allow that or such a flow is untestable.
     let hidden = false;
+    let items: T[] = [];
     const picker: any = {
       title: '',
       placeholder: '',
       matchOnDescription: false,
       matchOnDetail: false,
-      items: [] as T[],
+      get items(): T[] {
+        return items;
+      },
+      /** Real VS Code highlights the first match itself when the rows change under a filter. */
+      set items(next: T[]) {
+        items = next;
+        const typed = this.value.toLowerCase();
+        this.activeItems = items
+          .filter((item) => (item as { label: string }).label.toLowerCase().includes(typed))
+          .slice(0, 1);
+      },
       selectedItems: [] as T[],
       buttons: [] as unknown[],
       /** What the picker has focused — the row Enter would activate. */
@@ -337,6 +392,11 @@ export const window = {
       }
     }
     return value;
+  },
+
+  createWebviewPanel(_type: string, title: string): TestWebviewPanel {
+    lastPanel = new TestWebviewPanel(title);
+    return lastPanel;
   },
 
   async showQuickPick(items: unknown): Promise<unknown> {
@@ -585,5 +645,9 @@ export class TestSecretStorage {
 
   async delete(key: string): Promise<void> {
     this.secrets.delete(key);
+  }
+
+  onDidChange(): { dispose(): void } {
+    return noopDisposable;
   }
 }

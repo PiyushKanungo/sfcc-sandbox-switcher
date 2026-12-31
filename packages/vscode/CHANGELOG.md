@@ -25,6 +25,22 @@ tools to another, the status bar shows both. Choosing a sandbox puts them all on
 checklist. They go to your personal list and their passwords to your keychain. Removing the plain
 text copies from `dw.json` is a separate question.
 
+**WebDAV keys have a place of their own.** A key works on one sandbox, and that sandbox then refuses
+your password for uploads. Until now both were saved as "the password", so updating your password
+everywhere could overwrite a key. They are now kept apart, and a password change never touches a
+key. You are reminded before a key runs out.
+
+**One page for passwords and keys.** The key in the picker's title bar opens a page that shows what
+each sandbox uses. Update a password once for every sandbox that shares it, or replace the key for
+one. The page never contains the passwords or keys themselves. It replaces the old update and forget
+menus.
+
+**The first switch to a sandbox asks how you sign in.** Use the password you already saved, type
+another one, or paste a key.
+
+**Typing part of a name and pressing Enter switches again.** The match was shown but not selected, so
+Enter closed the list and nothing changed.
+
 **A sandbox can have a separate upload address.** Only a few instances need one. Set it with the
 pencil, or let a switch offer to remember the one in `dw.json`.
 

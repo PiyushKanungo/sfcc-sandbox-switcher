@@ -24,7 +24,8 @@ at your explicit request, using a URL built from the hostname you configured.
 | Data | Location | Protection |
 |---|---|---|
 | Business Manager password | OS keychain, keyed `username@hostname` | Platform keychain (see below) |
-| Business Manager password | `dw.json` | Plaintext — **required by the platform**, see below |
+| WebDAV access key | OS keychain, one per sandbox | Platform keychain (see below) |
+| The active sandbox's password or key | `dw.json` | Plaintext — **required by the platform**, see below |
 | Hostnames, usernames, code versions | `sandboxes.json` | None; these are not secrets |
 
 Keychain backend: VS Code `SecretStorage` in the extension. (A companion CLI is described in

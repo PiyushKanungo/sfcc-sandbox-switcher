@@ -3,7 +3,7 @@
  *
  * The flow is deliberately ordered so that nothing is written until every question has been
  * answered: confirm a protected target, resolve the username, fetch or prompt for the
- * password, and only then touch `dw.json`. A half-applied switch would leave the developer
+ * password or key, and only then touch `dw.json`. A half-applied switch would leave the developer
  * pointed somewhere they did not choose, which is the exact failure this product prevents.
  */
 
@@ -23,6 +23,8 @@ import { listFileFor } from './list-files';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
+import { type NewSignIn, askForSignIn } from './sign-in-actions';
+import { type SignInTarget, signInFor } from './sign-ins';
 
 /** A target to switch to: either a configured sandbox or free text the user typed (R4). */
 export type SwitchTarget =
@@ -80,14 +82,14 @@ const ACTIONS_BUTTON: vscode.QuickInputButton = {
 };
 
 /**
- * Password rotation, in the title bar rather than on a row.
+ * Passwords and keys, in the title bar rather than on a row.
  *
- * It is the only action here that is not about one sandbox — a Business Manager password
- * usually covers several — so putting it on a row would misrepresent what it does.
+ * A Business Manager password usually covers several sandboxes, so putting it on a row would
+ * misrepresent what it does.
  */
 const PASSWORDS_BUTTON: vscode.QuickInputButton = {
   iconPath: new vscode.ThemeIcon('key'),
-  tooltip: 'Update or forget a Business Manager password',
+  tooltip: 'Passwords and keys',
 };
 
 /**
@@ -220,10 +222,9 @@ export async function pickTarget(
         items.find((item) => item.sandbox?.hostname === session.hostname) ??
         items.find((item) => item.action === 'save-active');
       picker.activeItems = current === undefined ? [] : [current];
-    } else {
-      // A filter with no ad-hoc candidate: let the picker choose among what matches.
-      picker.activeItems = [];
     }
+    // Otherwise they are filtering by name, and VS Code highlights the first match. Leave that
+    // alone: clearing it here once made Enter close the list without switching.
   };
 
   refresh('');
@@ -345,24 +346,24 @@ async function resolveUsername(
 }
 
 /**
- * Fetch the stored password, prompting for one if there is none (R7).
+ * Find what to sign in with, asking if nothing is stored (R7).
  *
  * Deliberately does *not* save. A password typed for a switch that then fails — or for a
  * host typed by mistake and abandoned — would otherwise sit in the keychain forever, keyed
  * to an instance the developer never used. The caller stores it once the switch has actually
  * happened.
  *
- * @returns the password and whether it is newly entered, or undefined if the user backed out.
+ * @returns undefined if the user backed out.
  */
-async function resolvePassword(
-  account: string,
-  hostname: string,
+async function resolveSignIn(
+  signIn: SignInTarget,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
-): Promise<{ password: string; isNew: boolean } | undefined> {
-  const stored = await secrets.get(account);
+): Promise<NewSignIn | undefined> {
+  const nothingToSave = async (): Promise<void> => undefined;
+  const stored = await signInFor(secrets, signIn.account);
   if (stored !== undefined) {
-    return { password: stored, isNew: false };
+    return { value: stored.value, save: nothingToSave };
   }
 
   // Already written in this very file for this account, so asking for it would be theatre.
@@ -371,24 +372,13 @@ async function resolvePassword(
     (entry) =>
       entry.password !== undefined &&
       entry.username !== undefined &&
-      credentialAccount(entry.username, entry.hostname) === account,
+      credentialAccount(entry.username, entry.hostname) === signIn.account,
   );
   if (written?.password !== undefined) {
-    return { password: written.password, isNew: false };
+    return { value: written.password, save: nothingToSave };
   }
 
-  const entered = await vscode.window.showInputBox({
-    title: `Business Manager password for ${shortenHostname(hostname)}`,
-    prompt: 'Stored in your operating system keychain, not in any file.',
-    password: true,
-    ignoreFocusOut: true,
-  });
-
-  if (entered === undefined || entered === '') {
-    return undefined;
-  }
-
-  return { password: entered, isNew: true };
+  return askForSignIn(signIn, session, secrets);
 }
 
 /**
@@ -486,8 +476,15 @@ export async function switchTo(
     return undefined;
   }
 
-  const account = credentialAccount(username, hostname);
-  const resolved = await resolvePassword(account, hostname, session, secrets);
+  const sandbox: Sandbox =
+    target.kind === 'sandbox'
+      ? target.sandbox
+      : { id: shortenHostname(hostname), hostname, protected: false, source: 'project' };
+  const resolved = await resolveSignIn(
+    { sandbox, username, account: credentialAccount(username, hostname) },
+    session,
+    secrets,
+  );
   if (resolved === undefined) {
     return undefined;
   }
@@ -502,7 +499,7 @@ export async function switchTo(
   const prepared = prepareSwitch(session.file, {
     hostname,
     username,
-    password: resolved.password,
+    password: resolved.value,
     ...(codeVersion === undefined ? {} : { codeVersion }),
     ...(webdavHostname === undefined ? {} : { webdavHostname }),
   });
@@ -512,9 +509,7 @@ export async function switchTo(
 
   // Only now, with the switch actually done, is the credential worth keeping. Storing it
   // earlier would leave an entry for an instance the developer never ended up using.
-  if (resolved.isNew) {
-    await secrets.set(account, resolved.password);
-  }
+  await resolved.save();
 
   return { description: shortenHostname(hostname) };
 }

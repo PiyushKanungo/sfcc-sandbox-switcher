@@ -23,6 +23,7 @@ import * as vscode from 'vscode';
 import { personalListPath } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, configuredUserListPath } from './session';
+import { signInFor } from './sign-ins';
 
 /** On-demand sandboxes: `<realm>-<instance>.dx.commercecloud.salesforce.com`. */
 const ON_DEMAND = /^([a-z0-9]+)-([0-9]+)\.dx\.commercecloud\.salesforce\.com$/;
@@ -191,8 +192,16 @@ export async function buildReport(
   // Whether a credential exists, never what it is.
   const username = session.active?.username ?? session.username;
   if (typeof username === 'string' && username !== '' && session.hostname !== undefined) {
-    const stored = await secrets.get(credentialAccount(username, session.hostname));
-    add('Keychain', stored === undefined ? 'no stored password for this target' : 'password stored');
+    const account = credentialAccount(username, session.hostname);
+    const stored = (await signInFor(secrets, account))?.kind;
+    add(
+      'Keychain',
+      stored === undefined
+        ? 'no stored password for this target'
+        : stored === 'key'
+          ? 'WebDAV key stored'
+          : 'password stored',
+    );
   } else {
     add('Keychain', 'not checked — no username configured');
   }

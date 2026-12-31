@@ -72,16 +72,23 @@ export function configuredUserListPath(): string | undefined {
   return configured === undefined || configured.trim() === '' ? undefined : configured.trim();
 }
 
+/** Kept for when a page that is not a file has the focus, such as passwords and keys. */
+let lastFolder: string | undefined;
+
 /** The workspace folder the user is effectively working in. */
 function activeWorkspaceFolder(): vscode.WorkspaceFolder | undefined {
   const activeUri = vscode.window.activeTextEditor?.document.uri;
   if (activeUri !== undefined) {
     const owning = vscode.workspace.getWorkspaceFolder(activeUri);
     if (owning !== undefined) {
+      lastFolder = owning.uri.fsPath;
       return owning;
     }
   }
-  return vscode.workspace.workspaceFolders?.[0];
+  // Falling straight back to the first folder would move a multi-folder window to another
+  // project's dw.json just because the developer clicked on a page.
+  const folders = vscode.workspace.workspaceFolders;
+  return folders?.find((folder) => folder.uri.fsPath === lastFolder) ?? folders?.[0];
 }
 
 /** Read the current state of the workspace from disk. */

@@ -21,6 +21,7 @@ import * as vscode from 'vscode';
 import { personalListPath } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
+import { forgetKey, signInFor } from './sign-ins';
 
 type Ready = Session & { kind: 'ready' };
 
@@ -156,7 +157,7 @@ async function storePasswords(
       continue;
     }
     const account = credentialAccount(entry.username, entry.hostname);
-    const stored = await secrets.get(account);
+    const stored = (await signInFor(secrets, account))?.value;
     if (stored !== undefined && stored !== entry.password) {
       conflicts.push({ entry, account, password: entry.password });
       continue;
@@ -177,6 +178,8 @@ async function storePasswords(
     );
     if (choice === 'Use the one in dw.json') {
       for (const { entry, account, password } of conflicts) {
+        // Cleared, or a key kept here would go on winning over the one just chosen.
+        await forgetKey(secrets, account);
         await secrets.set(account, password);
         safe.push(entry);
       }

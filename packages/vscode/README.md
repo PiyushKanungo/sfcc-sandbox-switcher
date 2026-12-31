@@ -15,7 +15,7 @@ until someone else notices broken code on a shared sandbox.
 This extension puts the active sandbox in your status bar and makes switching a two-click
 operation. It is a guardrail that happens to also save the typing.
 
-Around that it does the rest of the connection housekeeping: passwords in your OS keychain
+Around that it does the rest of the connection housekeeping: passwords and WebDAV keys in your OS keychain
 rather than a text file, Business Manager, logs and storefronts one click from any sandbox in
 your list, and a warning when `dw.json` is sitting somewhere it could be committed.
 
@@ -32,8 +32,9 @@ the indicator updates immediately, no reload.
 to them. An unrecognised hostname is marked too, since that usually means a hand edit nobody
 remembers making.
 
-**Passwords out of plaintext files.** Credentials go to your operating system's keychain via
-VS Code's `SecretStorage`, keyed per `username@hostname`. You are asked once per instance.
+**Passwords and keys out of plaintext files.** They go to your operating system's keychain via
+VS Code's `SecretStorage`. You are asked once per sandbox, and one page shows what is saved where
+and when each key runs out.
 
 **A sandbox list your team can share.** Commit a `sandboxes.json` next to `dw.json` and
 everyone gets the same list. Personal sandboxes live in your home directory and merge on top,
@@ -175,10 +176,10 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 - **A row** switches to that sandbox.
 - **The pencil** on a row edits it.
 - **The `⋯`** on a row opens the rest: Business Manager, the storefront, the logs, its
-  storefront aliases, forgetting its stored password, removing it from your list.
+  storefront aliases, passwords and keys, removing it from your list.
 - **Sites…** at the bottom of the picker manages the sites every sandbox can open. It
   sits there rather than on a row because it is not about one sandbox.
-- **The key** in the picker's title bar updates or forgets Business Manager passwords.
+- **The key** in the picker's title bar opens your passwords and keys.
 
 The sandbox you are currently on is listed first and highlighted, so the row actions you
 reach for most are at the top and pressing Enter on an unchanged picker moves you nowhere.
@@ -195,12 +196,12 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Add Sandboxes from dw.json** | Pick sandboxes from the file's `configs` list to save to your personal list |
 | **SFCC Sandbox: Edit Sandbox** | Change one field of a saved sandbox (or click the pencil on any row of the picker) |
 | **SFCC Sandbox: Remove Sandbox** | Remove an entry from a list |
-| **SFCC Sandbox: Update or Forget Passwords** | Store a new password for an account or one sandbox, or forget the stored ones so each is asked for again |
+| **SFCC Sandbox: Passwords and Keys** | See what each sandbox signs in with, and update, replace or forget it |
 | **SFCC Sandbox: Open Business Manager** | Open the active instance in your browser |
 | **SFCC Sandbox: Open Storefront** | Open a storefront for the active instance |
 | **SFCC Sandbox: Open Logs** | Open the active instance's WebDAV log directory |
-| **SFCC Sandbox: Forget Stored Password for Active Sandbox** | Forget the keychain entry for the instance you are on |
-| **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords never included |
+| **SFCC Sandbox: Forget Stored Password or Key for Active Sandbox** | Forget what is stored for the instance you are on |
+| **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords and keys never included |
 
 ## Opening an instance in the browser
 
@@ -290,10 +291,9 @@ extension is hiding state somewhere else.
   Sandbox: Show Diagnostics**. Personal is `~/.dw-json-manager/sandboxes.json`; a project list
   sits beside `dw.json`.
 
-Emptying a list does **not** forget your stored passwords. Those live in your OS keychain, keyed
-by `username@hostname`, and outlive any list that mentioned them — use **Update or Forget
-Passwords → Forget all stored passwords** to clear them, which asks for confirmation and tells
-you how many it found.
+Emptying a list does **not** forget your stored passwords and keys. Those live in your OS keychain
+and outlive any list that mentioned them. The **Passwords and Keys** page shows the sandboxes in
+your list, so forget them there **before** you empty it.
 
 ## Settings
 
@@ -310,39 +310,45 @@ All optional. The defaults suit most people.
 There is also an environment variable, `DW_JSON_MANAGER_HOME`, for machines where the home
 directory is redirected to a network share.
 
-## When your Business Manager password expires
+## Passwords and keys
 
-Most teams authenticate to every sandbox with one Business Manager account, and most
-employers expire it on a schedule. The key in the picker's title bar offers two ways through
-that, because they fail differently rather than because one is better.
+A sandbox accepts uploads with one of two things:
 
-**Update password** asks what changed: the password for a Business Manager account, or one
-sandbox on its own. A password belongs to an account rather than to an instance, so that is what
-it names — if your team uses one account everywhere, rotating it is two questions, the account
-and the new password. Sandboxes whose passwords have diverged are what the single-sandbox answer
-is for. Each account row says how many instances it covers before you commit to it.
+| | Your password | A WebDAV key |
+|---|---|---|
+| **What it is** | Your Business Manager password | An access key you make in Business Manager |
+| **Works on** | Often every sandbox you use | One sandbox |
+| **Runs out** | When your company says so | A year after you make it |
 
-There is deliberately no "apply this to everything" spanning several accounts: one password
-across different logins is right for nobody except by coincidence.
+Once you make a WebDAV key on a sandbox, that sandbox stops accepting your password for uploads.
+Your other sandboxes are not affected. If a sandbox uses a key, the key is what goes in the
+`password` field of `dw.json`, so Prophet and the other tools need no changes.
 
-If the sandbox you are currently on is among those updated, `dw.json` is updated too, and you are
-offered a button to restart Prophet's uploads so they use the new password. The catch is that it stores whatever you
-typed without any way to check it — a typo becomes several instances that quietly fail to
-upload.
+The first time you switch to a sandbox you are asked which of the two it uses. After that,
+everything is on one page: click the key in the picker's title bar, or run **SFCC Sandbox:
+Passwords and Keys**.
 
-**Forget all stored passwords** removes them instead, so the next switch to each sandbox asks
-again. More typing, spread across the days you actually visit each instance, but it cannot
-store a wrong value and it is the only option that copes with instances whose passwords have
-diverged.
+**Your password changed?** Choose **Update** next to your username. You type the new password once
+and choose which sandboxes use it. Sandboxes with a key are left out, because writing a password
+over a key would break uploads there. A sandbox whose saved password differs from the rest starts
+unticked, because it may really be a key.
 
-Worth knowing what it does and does not do: `dw.json` keeps the password it already has, and
-Prophet read it from there, so uploads carry on using the old one until it is replaced. That
-is true from the moment your password is rotated, before you run anything here. Because the
-instance you are currently on is the one case a switch cannot fix, it offers to take the new
-password straight away; every other sandbox asks on the next switch.
+**A key is running out?** Choose **Replace** next to that sandbox. You are reminded two weeks
+before and again when it has passed. The date is counted from the day you saved the key here, so
+the real one can be a little earlier.
 
-Each instance keeps its own keychain entry rather than sharing one. Writing the same value to
-several entries costs nothing and means forgetting one instance does not forget the rest.
+**Saved a key as a password before this version?** Choose **Add a key**, pick the sandbox, then **It
+is already saved as my password**. The expiry date is not known for those.
+
+**Making a key.** In the sandbox's Business Manager click your name, then **Manage Access Keys**, and
+choose **WebDAV File Access and UX Studio**. Business Manager shows a key only once.
+
+When you change the one for the sandbox you are on, `dw.json` is updated too, and you are offered a
+button to restart Prophet's uploads. Nothing here can check that what you typed is right, so a typo
+shows up as uploads that fail.
+
+**Forget** removes a password or key from your keychain. `dw.json` keeps the copy it already has, so
+uploads carry on with it until you replace it or switch.
 
 ## Code version
 
@@ -363,7 +369,7 @@ repository without a `.gitignore` rule covering it, and offers to add one.
 ## Reporting a problem
 
 Use the **Q & A** tab on this page. Include the output of **SFCC Sandbox: Show Diagnostics** —
-it is already redacted, so hostnames, usernames and paths are removed and passwords are never
+it is already redacted, so hostnames, usernames and paths are removed and passwords and keys are never
 included. That report usually answers the question on its own.
 
 Please do not paste a real sandbox hostname or a password. The whole point of this extension is

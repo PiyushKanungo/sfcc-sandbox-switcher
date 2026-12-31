@@ -23,8 +23,8 @@ guardrail against that, which happens to also save the typing.
 - Shows the active sandbox in the status bar at all times, so the target is never a guess.
 - Switches instances in two clicks, with no retyping. The instance you are on sits at the top
   of the picker, and pressing Enter on an unchanged picker moves you nowhere.
-- Keeps Business Manager passwords in the OS keychain instead of a plaintext file, and
-  rotates one account across every sandbox that uses it in two prompts.
+- Keeps Business Manager passwords and WebDAV keys in the OS keychain instead of a plaintext
+  file. Change a password once for every sandbox that uses it, without touching the keys.
 - Opens Business Manager, the WebDAV log directory, or a storefront for any sandbox in the
   list — not just whichever one you happen to be pointed at. Sites are declared once for the
   whole list and work on every sandbox; an instance reached through its own domain gets an
@@ -38,7 +38,7 @@ guardrail against that, which happens to also save the typing.
 
 Your sandbox list is a plain JSON file you own. To start over, empty it to
 `{ "sandboxes": [] }` or delete it — stored passwords live in the OS keychain and are cleared
-separately, through **Update or Forget Passwords**.
+separately, on the **Passwords and Keys** page. Do that before emptying the list.
 
 The [extension page](packages/vscode/README.md) covers all of it in detail: every command,
 every setting, and how storefronts are configured.

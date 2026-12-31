@@ -340,6 +340,9 @@ describe('switching', () => {
       items.find((item) => item.label.includes('Shared integration')),
     );
     responses.warningMessage.push('Switch');
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Business Manager password')),
+    );
     responses.inputBox.push('freshly-entered-password');
 
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
@@ -784,6 +787,9 @@ describe('an address typed by hand', () => {
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Switch to')),
     );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Business Manager password')),
+    );
     responses.inputBox.push('password-for-the-new-box');
     responses.informationMessage.push('Save it');
     responses.inputBox.push('scratch');
@@ -812,6 +818,9 @@ describe('an address typed by hand', () => {
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('dev')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Business Manager password')),
     );
     responses.inputBox.push('a-password');
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();

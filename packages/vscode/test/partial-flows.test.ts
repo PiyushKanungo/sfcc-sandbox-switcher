@@ -165,6 +165,9 @@ describe('abandoning a switch', () => {
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('qa')),
     );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Business Manager password')),
+    );
     responses.inputBox.push(undefined);
 
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
@@ -179,6 +182,9 @@ describe('abandoning a switch', () => {
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('qa')),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Business Manager password')),
     );
     responses.inputBox.push('new-password');
 
@@ -207,59 +213,6 @@ describe('abandoning an edit', () => {
   });
 });
 
-describe('abandoning a password update', () => {
-  it('writes nothing when the password prompt is dismissed', async () => {
-    const dir = makeWorkspace();
-    const secrets = activateExtension();
-    await secrets.store(ACCOUNT_DEV, 'original-password');
-    const before = snapshot(dir, secrets);
-
-    // Chooser, then "the password for <account>", then walk away from the password itself —
-    // the last question, and so the only one that writes anything.
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Update password')),
-    );
-    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
-    responses.inputBox.push(undefined);
-
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
-
-    expect(snapshot(dir, secrets)).toBe(before);
-  });
-
-  it('writes nothing when the sandbox question is dismissed', async () => {
-    const dir = makeWorkspace();
-    const secrets = activateExtension();
-    await secrets.store(ACCOUNT_DEV, 'original-password');
-    const before = snapshot(dir, secrets);
-
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Update password')),
-    );
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Just one sandbox')),
-    );
-    responses.quickPick.push(undefined);
-
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
-
-    expect(snapshot(dir, secrets)).toBe(before);
-  });
-
-  it('writes nothing when the chooser itself is dismissed', async () => {
-    const dir = makeWorkspace();
-    const secrets = activateExtension();
-    await secrets.store(ACCOUNT_DEV, 'original-password');
-    const before = snapshot(dir, secrets);
-
-    responses.quickPick.push(undefined);
-
-    await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
-
-    expect(snapshot(dir, secrets)).toBe(before);
-  });
-});
-
 describe('a command that throws says what went wrong', () => {
   it('reports the failure instead of VS Code\u2019s generic command error', async () => {
     // The realistic cause is a dw.json that cannot be written: a locked checkout, or a DLP
@@ -274,13 +227,11 @@ describe('a command that throws says what went wrong', () => {
     const dwJson = path.join(dir, 'dw.json');
     fs.chmodSync(dwJson, 0o444);
 
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Update password')),
-    );
-    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    responses.quickPick.push((items: unknown[]) => items);
     responses.inputBox.push('rotated');
 
     await registeredCommands.get('sfccSandboxSwitcher.updatePassword')?.();
+    await mock.lastPanel?.say({ action: 'update-password', username: 'first.last@example.com' });
 
     expect(mock.shown.errors.join(' ')).toContain('SFCC Sandbox Switcher');
     // And the password itself is never part of that explanation.
