@@ -1,6 +1,6 @@
 {
   "name": "dw-json-manager",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "SFCC Sandbox Switcher — make the sandbox your dw.json points at impossible to forget and trivial to change.",
   "license": "MIT",

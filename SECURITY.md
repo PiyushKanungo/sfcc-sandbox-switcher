@@ -127,9 +127,6 @@ tree contains a non-placeholder sandbox hostname — in either the on-demand
 list. Test fixtures use `abcd-001` style realms, `acme` as the classic customer segment, and
 `example.com` exclusively.
 
-That scan once covered only the on-demand form, and a real customer name reached a source
-comment through the gap it left. It now watches both.
-
 ## Restricted and managed machines
 
 The extension takes **no privileged action**: no admin rights, no native module, no child

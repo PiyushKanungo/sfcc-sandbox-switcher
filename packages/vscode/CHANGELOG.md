@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.3
+
+**You can see when saves start to count.** When Prophet's uploads start, it first uploads every
+cartridge, and a file saved in that time does not reach the sandbox. After **Start uploading**, the
+status bar now says to wait, and then says when saves upload. It used to say that Prophet was
+uploading all along.
+
+**Files saved too early are named.** If a cartridge file changed during that first upload, you are
+told which one, so you can save it again. Files changed by an AI tool count too.
+
 ## 0.8.2
 
 **Prophet no longer restarts on the old code version.** Pressing **Start uploading** soon after
