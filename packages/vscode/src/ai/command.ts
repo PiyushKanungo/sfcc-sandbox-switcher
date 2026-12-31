@@ -39,13 +39,14 @@ export interface Limits {
   /** How long the window has to notice the request. */
   notice: number;
   /**
-   * How long to wait in all, a person's answer included. Under a minute, because AI tools stop
-   * a command that takes longer and would then not hear what happened.
+   * How long to wait in all, a person's answer included. Under two minutes, which is when
+   * Claude Code stops a command. A tool that stops sooner does not hear what happened, but
+   * nothing is switched behind its back either: a yes after that is ignored.
    */
   answer: number;
 }
 
-const LIMITS: Limits = { notice: 8000, answer: 50_000 };
+const LIMITS: Limits = { notice: 8000, answer: 110_000 };
 
 interface OpenWindow {
   dir: string;

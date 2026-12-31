@@ -395,6 +395,7 @@ describe('a WebDAV key', () => {
 
   it('is what a switch uses, even with a password saved too', async () => {
     start({ [password('abcd-002')]: 'pw', [key('abcd-002')]: storedKey('the-key') });
+    choose('Business Manager password');
     responses.quickPickAccept.push((items: Item[]) => items.find((item) => item.label === 'qa'));
     await run('switch');
     expect(dwJson()).toContain(host('abcd-002'));
@@ -433,6 +434,7 @@ describe('a password or key that is only in dw.json', () => {
 
   it('is saved before a switch writes over it, and comes back', async () => {
     start(QA);
+    choose('Business Manager password');
     await switchTo('qa');
     expect(dwJson()).toContain('"password": "qa-pw"');
     expect(secrets.secrets.get(password('abcd-001'))).toBe('old');
@@ -442,8 +444,32 @@ describe('a password or key that is only in dw.json', () => {
     expect(dwJson()).toContain('"password": "old"');
   });
 
+  it('is saved as a key when it is one', async () => {
+    start(QA);
+    choose('A WebDAV key');
+    await switchTo('qa');
+    expect(keyIn('abcd-001')).toBe('old');
+    expect(secrets.secrets.has(password('abcd-001'))).toBe(false);
+    expect(dwJson()).toContain('"password": "qa-pw"');
+  });
+
+  it('stays in the file, and nothing is switched, when that is not answered', async () => {
+    start(QA);
+    await switchTo('qa');
+    expect(dwJson()).toContain('"password": "old"');
+    expect(secrets.secrets.size).toBe(1);
+  });
+
+  it('is not asked about when it is the password used on another sandbox', async () => {
+    start({ [password('abcd-002')]: 'old' });
+    await switchTo('qa');
+    expect(dwJson()).toContain(host('abcd-002'));
+    expect(secrets.secrets.get(password('abcd-001'))).toBe('old');
+  });
+
   it('is not saved when the switch is called off', async () => {
     start();
+    choose('Business Manager password');
     responses.quickPick.push(undefined);
     await switchTo('qa');
     expect(dwJson()).toContain(host('abcd-001'));
@@ -500,6 +526,7 @@ describe('the first switch to a sandbox', () => {
 
   it("does not offer another person's", async () => {
     start({ [password('efgh-001', OTHER)]: 'theirs' });
+    choose('Business Manager password');
     responses.quickPick.push((items: Item[]) => {
       expect(items.map((item) => item.label).join()).not.toContain('saved');
       return undefined;
@@ -509,6 +536,7 @@ describe('the first switch to a sandbox', () => {
 
   it('takes a key instead', async () => {
     start();
+    choose('Business Manager password');
     choose('A WebDAV key');
     responses.inputBox.push('the-key');
     await switchToQa();

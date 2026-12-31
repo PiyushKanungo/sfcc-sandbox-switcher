@@ -125,7 +125,7 @@ export function instructions(home: string, platform = process.platform): string 
     '- Run `sandbox status` before any work that touches a sandbox, and again later: the person ' +
       'can switch at any time.',
     '- If the work needs another sandbox, ask the person first. When they say yes, run ' +
-      '`sandbox switch <name>`.',
+      '`sandbox switch <name>`. Give it two minutes, because VS Code may have to ask them something.',
     '- Do not edit `dw.json` to switch, and keep its password out of the chat. Tools that read ' +
       'that file themselves are fine.',
     END,

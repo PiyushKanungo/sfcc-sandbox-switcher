@@ -46,8 +46,8 @@ remembers making.
 
 **Passwords and keys out of plaintext files.** They go to your operating system's keychain via
 VS Code's `SecretStorage`. You are asked once per sandbox, and one page shows what is saved where
-and when each key runs out. If a password or key was only in `dw.json`, a switch saves it to your
-keychain before replacing it.
+and when each key runs out. If a password or key was only in `dw.json`, a switch asks which of the
+two it is and saves it to your keychain before replacing it.
 
 **One switch for every tool.** Prophet and Salesforce's own B2C tools read `dw.json` differently. A
 switch puts them all on the same sandbox, and stops Prophet's uploads first so nothing lands on the
@@ -93,7 +93,8 @@ sandbox switch <name>   switch to another saved sandbox, through VS Code
 - The switch is done by this extension, with everything a normal switch does. Prophet's uploads are
   stopped first.
 - **A protected sandbox always needs your click in VS Code**, even if you turned that question off
-  for yourself. If the AI tool has stopped waiting by then, nothing is switched.
+  for yourself. The command waits almost two minutes for it. If the AI tool has stopped waiting by
+  then, nothing is switched.
 - The command never shows a password or key. If a sandbox has none saved, you are sent to VS Code to
   switch to it once yourself.
 - VS Code has to be open on the project.
@@ -120,7 +121,12 @@ when you switch, this extension:
 
 1. stops Prophet's uploads before it writes `dw.json`;
 2. shows a **Start uploading to uat** button;
-3. checks that Prophet really started on the new sandbox when you press it.
+3. checks that Prophet really started on the new sandbox when you press it, and on the right code
+   version once Prophet says which one it uses.
+
+After a change that keeps the address, such as a new code version or password, the button can take
+about 12 seconds. Prophet needs a moment to read the file, and started too early it would upload to
+the old code version.
 
 It never starts uploads on its own, because Prophet replaces every cartridge on the sandbox when
 it starts. The same happens if `dw.json` is changed by hand or by `git checkout`. If you do not

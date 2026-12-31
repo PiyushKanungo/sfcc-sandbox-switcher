@@ -83,6 +83,42 @@ export interface NewSignIn {
 }
 
 /**
+ * Ask what a value that was typed into `dw.json` is, and give back how to keep it.
+ *
+ * A password and a key are kept apart, and nothing about the value tells which it is.
+ *
+ * @param replacesKey a key is saved for this sandbox, and calling this a password forgets it.
+ */
+export async function askPasswordOrKey(
+  title: string,
+  secrets: SecretStorageCredentialStore,
+  found: { account: string; username: string; value: string },
+  replacesKey = false,
+): Promise<(() => Promise<void>) | undefined> {
+  const { account, username, value } = found;
+  const picked = await vscode.window.showQuickPick(
+    [
+      {
+        label: '$(account) My Business Manager password',
+        detail: replacesKey ? 'Replaces the WebDAV key saved for this sandbox' : username,
+        save: async () => {
+          await secrets.set(account, value);
+          // It would otherwise be used instead of the password.
+          await forgetKey(secrets, account);
+        },
+      },
+      {
+        label: '$(key) A WebDAV key',
+        detail: 'Made in Business Manager for this sandbox',
+        save: () => saveKey(secrets, account, { value, savedAt: new Date() }),
+      },
+    ],
+    { title },
+  );
+  return picked?.save;
+}
+
+/**
  * Ask how to sign in to one sandbox.
  *
  * A password already saved for the same person is offered by name, so a new sandbox does not

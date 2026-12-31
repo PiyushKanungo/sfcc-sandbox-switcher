@@ -235,6 +235,32 @@ describe('a change made by hand', () => {
     expect(offers()).toEqual([]);
   });
 
+  describe('back to the password, for a sandbox that uses a key', () => {
+    const KEY = `dw-json-manager:webdav-key:user@${DEV}`;
+    const typePassword = async (answer?: string): Promise<void> => {
+      open(VERSIONED, { file: { ...FILE, password: 'the-key', 'code-version': 'v3' } });
+      secrets.secrets.set(KEY, JSON.stringify({ value: 'the-key' }));
+      responses.warningMessage.push(answer);
+      await byHand({ password: 'dev-pw' });
+    };
+
+    it('says that uploads will fail, and puts the key back', async () => {
+      await typePassword('Put the key back');
+      expect(shown.warnings.join()).toContain('uses a WebDAV key');
+      expect(shown.warnings.join()).not.toMatch(/the-key|dev-pw/);
+      expect(read()).toMatchObject({ password: 'the-key', 'code-version': 'v3' });
+      expect(shown.warnings).toHaveLength(1);
+    });
+
+    it('leaves it when it is meant to be temporary', async () => {
+      await typePassword(TEMPORARY);
+      expect(read()['password']).toBe('dev-pw');
+      await switchTo('uat');
+      await switchTo('dev');
+      expect(read()['password']).toBe('the-key');
+    });
+  });
+
   it('says so when dw.json has moved on before the answer', async () => {
     open(VERSIONED);
     let answer: (choice: string) => void = () => undefined;
@@ -281,6 +307,15 @@ describe('the address of a saved sandbox typed in by hand', () => {
     expect(read()).toEqual(FILE);
     expect(secret(`user@${UAT}`)).toBeUndefined();
     expect(saved('uat')).not.toHaveProperty('codeVersion');
+  });
+
+  it('asks what the previous one signed in with, when only the file knew', async () => {
+    open(LIST);
+    secrets.secrets.clear();
+    pick('WebDAV key');
+    await byHand({ hostname: UAT }, TEMPORARY);
+    expect(secret(`user@${DEV}`)).toBeUndefined();
+    expect(secret(`webdav-key:user@${DEV}`)).toContain('dev-pw');
   });
 
   it('asks for its code version when it has none', async () => {

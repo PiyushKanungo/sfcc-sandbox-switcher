@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.2
+
+**Prophet no longer restarts on the old code version.** Pressing **Start uploading** soon after
+changing a code version, password or key could start uploads with the old details, while the status
+bar said all was well. The button now waits until Prophet has read `dw.json`, which takes about 12
+seconds after such a change. If Prophet still reports a different code version, its uploads are
+stopped and you are told. You are also told when Prophet cannot connect.
+
+**You are warned when a password replaces a key.** Typing your saved password into `dw.json` for a
+sandbox that uses a WebDAV key brought no message, and uploads then failed. Now you can put the key
+back with one click.
+
+**A password or key found only in `dw.json` is filed as what it is.** The first switch away asks
+which of the two it is. It used to be saved as a password every time.
+
+**More time to answer an AI tool's switch.** The question about a protected sandbox now waits almost
+two minutes instead of 50 seconds.
+
 ## 0.8.1
 
 **Editing the sandbox you are on updates `dw.json` straight away.** A new code version, address,

@@ -39,6 +39,7 @@ import {
 } from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
+const NO_WAIT = { address: 0, details: 0, connect: 0 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const LIST = [
@@ -73,7 +74,7 @@ function requestsFor(): AiRequests {
     read: readSession,
     refresh: () => requests.update(readSession()),
     secrets,
-    uploads: new ProphetUploads(0),
+    uploads: new ProphetUploads(NO_WAIT),
   });
   open.push(requests);
   requests.update(readSession());

@@ -33,8 +33,8 @@ import { listFileFor } from './list-files';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
-import { type NewSignIn, askForSignIn } from './sign-in-actions';
-import { type SignInTarget, saveKey, signInFor } from './sign-ins';
+import { type NewSignIn, askForSignIn, askPasswordOrKey } from './sign-in-actions';
+import { type SignInTarget, saveKey, signInFor, signInTargets } from './sign-ins';
 import { forgetTemporary, isTemporary, usualUsername } from './temporary';
 
 /**
@@ -500,13 +500,30 @@ interface WrittenSignIn extends NewSignIn {
   account: string;
 }
 
+/** A key is for one sandbox, so what the same person uses on another one is their password. */
+async function isPasswordElsewhere(
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+  username: string,
+  value: string,
+): Promise<boolean> {
+  for (const target of signInTargets(session)) {
+    if (target.username === username && (await secrets.get(target.account)) === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * What `dw.json` signs in with now, when that is saved nowhere else.
  *
  * The switch writes over it. One pasted in by hand, or there since before this extension was
  * installed, may be the only copy, and Business Manager never shows a key a second time. So it
- * is saved without asking. Only when something else is already saved for the same sandbox is
- * there a choice to make: a file can be the newer of the two, or long out of date.
+ * is always saved, and all that is asked is whether it is a password or a key. An AI tool cannot
+ * answer that, so for one it is filed as a password, which signs in just the same. When something
+ * else is already saved for the same sandbox there is a real choice to make: a file can be the
+ * newer of the two, or long out of date.
  *
  * @returns 'nothing' when there is nothing to keep, or undefined when the user backed out.
  */
@@ -527,14 +544,22 @@ async function signInToKeep(
   }
   const account = credentialAccount(username, top.hostname);
   const stored = await signInFor(secrets, account);
+  const name = saved === undefined ? shortenHostname(top.hostname) : sandboxLabel(saved);
   if (stored === undefined) {
-    return { account, value, save: () => secrets.set(account, value) };
+    if (forAi || (await isPasswordElsewhere(session, secrets, username, value))) {
+      return { account, value, save: () => secrets.set(account, value) };
+    }
+    const save = await askPasswordOrKey(
+      `dw.json signs in to ${name} with something not saved yet. What is it?`,
+      secrets,
+      { account, username, value },
+    );
+    return save === undefined ? undefined : { account, value, save };
   }
   if (stored.value === value || (await secrets.get(account)) === value) {
     return 'nothing';
   }
 
-  const name = saved === undefined ? shortenHostname(top.hostname) : sandboxLabel(saved);
   if (forAi) {
     throw new NotSwitched(
       `dw.json signs in to ${name} with something other than what is saved for it, so nothing was ` +

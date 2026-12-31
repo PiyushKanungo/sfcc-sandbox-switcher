@@ -25,6 +25,7 @@ import {
 import * as mock from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
+const NO_WAIT = { address: 0, details: 0, connect: 0 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const QA = host('abcd-003');
@@ -186,7 +187,7 @@ describe('starting Prophet uploads again', () => {
 
   it('goes to the new sandbox', async () => {
     responses.informationMessage.push('Start uploading to uat');
-    await new ProphetUploads(0).during(point(UAT), readSession);
+    await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
     await settle();
     expect(prophet.uploading).toBe(UAT);
   });
@@ -194,7 +195,7 @@ describe('starting Prophet uploads again', () => {
   it('corrects itself when Prophet had not read the new file yet', async () => {
     prophet.staleStarts = 2;
     responses.informationMessage.push('Start uploading to uat');
-    await new ProphetUploads(0).during(point(UAT), readSession);
+    await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
     await settle();
     expect(prophet.uploading).toBe(UAT);
   });
@@ -202,7 +203,7 @@ describe('starting Prophet uploads again', () => {
   it('gives up stopped, not on the wrong sandbox, when Prophet never follows', async () => {
     prophet.staleStarts = 99;
     responses.informationMessage.push('Start uploading to uat');
-    await new ProphetUploads(0).during(point(UAT), readSession);
+    await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
     await settle();
     expect(prophet.uploading).toBeUndefined();
     expect(shown.warnings.join(' ')).toContain('still stopped');
@@ -210,7 +211,7 @@ describe('starting Prophet uploads again', () => {
 
   it('refuses when dw.json has moved on since the button was shown', async () => {
     responses.informationMessage.push('Start uploading to uat');
-    const uploads = new ProphetUploads(10);
+    const uploads = new ProphetUploads({ ...NO_WAIT, address: 10 });
     await uploads.during(point(UAT), readSession);
     point(DEV)();
     await settle(60);
@@ -218,9 +219,116 @@ describe('starting Prophet uploads again', () => {
     expect(shown.warnings.join(' ')).toContain('no longer points at uat');
   });
 
+  describe('when the address stayed the same', () => {
+    const DETAILS = { address: 0, details: 150, connect: 0 };
+    const version = (codeVersion: string) => (): void =>
+      fs.writeFileSync(dwJson(), JSON.stringify({ ...read(), 'code-version': codeVersion }));
+    const press = (name = 'dev'): void => {
+      responses.informationMessage.push(`Start uploading to ${name}`);
+    };
+
+    it('waits until Prophet has read a new code version', async () => {
+      press();
+      await new ProphetUploads(DETAILS).during(version('v2'), readSession);
+      await settle(60);
+      expect(prophet.uploading).toBeUndefined();
+      await settle(150);
+      expect(prophet.uploading).toBe(DEV);
+    });
+
+    it('does not make a switch to another sandbox wait that long', async () => {
+      press('uat');
+      await new ProphetUploads(DETAILS).during(point(UAT), readSession);
+      await settle(60);
+      expect(prophet.uploading).toBe(UAT);
+    });
+
+    it('waits after going away and back, since Prophet may never have looked', async () => {
+      const uploads = new ProphetUploads(DETAILS);
+      await uploads.during(point(UAT), readSession);
+      press();
+      await uploads.during(point(DEV), readSession);
+      await settle(60);
+      expect(prophet.uploading).toBeUndefined();
+      await settle(150);
+      expect(prophet.uploading).toBe(DEV);
+    });
+
+    it('waits again when a password is typed in meanwhile', async () => {
+      const uploads = new ProphetUploads(DETAILS);
+      press();
+      await uploads.during(version('v2'), readSession);
+      await settle(100);
+      fs.writeFileSync(dwJson(), JSON.stringify({ ...read(), password: 'other' }));
+      await uploads.notice(readSession());
+      const typedAt = Date.now();
+      await settle(300);
+      expect(prophet.startedAt).toHaveLength(1);
+      expect((prophet.startedAt[0] ?? 0) - typedAt).toBeGreaterThanOrEqual(140);
+    });
+
+    it('waits for a Prophet that cannot say which address it uses', async () => {
+      prophet.reports = false;
+      mock.state.configuration['extension.prophet.upload.enabled'] = true;
+      press('uat');
+      await new ProphetUploads(DETAILS).during(point(UAT), readSession);
+      await settle(60);
+      expect(prophet.startedAt).toEqual([]);
+      await settle(150);
+      expect(prophet.uploading).toBe(UAT);
+    });
+
+    it('starts once when the button was pressed for two changes', async () => {
+      const uploads = new ProphetUploads(DETAILS);
+      press();
+      await uploads.during(version('v2'), readSession);
+      press();
+      await uploads.during(version('v3'), readSession);
+      await settle(300);
+      expect(prophet.startedAt).toHaveLength(1);
+    });
+  });
+
+  describe('on the wrong code version', () => {
+    const CONNECT = { ...NO_WAIT, connect: 200 };
+
+    it.each([
+      ['the active one', 'v1'],
+      ['another one', 'v0'],
+    ])('is stopped, and said, when it is %s', async (_, used) => {
+      prophet.version = () => used;
+      fs.writeFileSync(dwJson(), JSON.stringify({ ...PLAIN, 'code-version': 'v2' }));
+      const move = (): void =>
+        fs.writeFileSync(dwJson(), JSON.stringify({ ...read(), hostname: UAT }));
+      responses.informationMessage.push('Start uploading to uat');
+      await new ProphetUploads(CONNECT).during(move, readSession);
+      await settle(50);
+      expect(prophet.uploading).toBeUndefined();
+      expect(shown.warnings.join()).toContain(`started on code version "${used}"`);
+    });
+
+    it('can be tried again from the message', async () => {
+      prophet.version = () => (prophet.startedAt.length === 1 ? 'v0' : 'v1');
+      responses.informationMessage.push('Start uploading to uat');
+      responses.warningMessage.push('Start uploading to uat');
+      await new ProphetUploads(CONNECT).during(point(UAT), readSession);
+      await settle(50);
+      expect(prophet.uploading).toBe(UAT);
+      expect(shown.warnings).toHaveLength(1);
+    });
+
+    it('is not reported as uploading when Prophet cannot connect', async () => {
+      prophet.refuses = true;
+      responses.informationMessage.push('Start uploading to uat');
+      await new ProphetUploads(CONNECT).during(point(UAT), readSession);
+      await settle(50);
+      expect(shown.warnings.join()).toContain('could not connect to uat');
+    });
+  });
+
   it('confirms first for a protected sandbox', async () => {
     responses.informationMessage.push('Start uploading to prod-copy');
-    await new ProphetUploads(0).during(point(QA), readSession);
+    await new ProphetUploads(NO_WAIT).during(point(QA), readSession);
     await settle();
     expect(shown.warnings.join(' ')).toContain('protected sandbox "prod-copy"');
     expect(prophet.uploading).toBeUndefined();
@@ -228,13 +336,13 @@ describe('starting Prophet uploads again', () => {
     prophet.uploading = QA;
     responses.warningMessage.push('Upload');
     responses.informationMessage.push('Start uploading to prod-copy');
-    await new ProphetUploads(0).during(point(QA), readSession);
+    await new ProphetUploads(NO_WAIT).during(point(QA), readSession);
     await settle();
     expect(prophet.uploading).toBe(QA);
   });
 
   it('stops uploads when something else changes dw.json', async () => {
-    const uploads = new ProphetUploads(0);
+    const uploads = new ProphetUploads(NO_WAIT);
     await uploads.notice(readSession());
     expect(prophet.uploading).toBe(DEV);
 
@@ -248,7 +356,7 @@ describe('starting Prophet uploads again', () => {
     const failing = (): void => {
       throw new Error('read-only');
     };
-    await expect(new ProphetUploads(0).during(failing, readSession)).rejects.toThrow('read-only');
+    await expect(new ProphetUploads(NO_WAIT).during(failing, readSession)).rejects.toThrow('read-only');
     expect(shown.informationActions).toEqual([['Start uploading to dev']]);
   });
 });

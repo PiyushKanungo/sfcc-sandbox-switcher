@@ -72,6 +72,13 @@ function activateExtension(): TestSecretStorage {
   return secrets;
 }
 
+/** The first switch asks what dw.json signs in with, when that is saved nowhere. */
+const sayItIsAPassword = (): void => {
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes('Business Manager password')),
+  );
+};
+
 /** Everything that must be identical when a flow is abandoned. */
 function snapshot(dir: string, secrets: TestSecretStorage): string {
   return JSON.stringify({
@@ -161,6 +168,7 @@ describe('abandoning a switch', () => {
     const dir = makeWorkspace();
     const secrets = activateExtension();
     const before = snapshot(dir, secrets);
+    sayItIsAPassword();
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('qa')),
@@ -179,6 +187,7 @@ describe('abandoning a switch', () => {
   it('stores the password only once the switch has been written', async () => {
     const dir = makeWorkspace();
     const secrets = activateExtension();
+    sayItIsAPassword();
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('qa')),
