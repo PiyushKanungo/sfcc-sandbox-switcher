@@ -25,7 +25,7 @@ import {
   shortenHostname,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
-import { chooseListFile, type Destination } from './list-files';
+import { chooseListFile, type Destination, isShared } from './list-files';
 import { promptForAliases } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
 
@@ -85,7 +85,7 @@ export async function saveActiveSandbox(
     addSandbox(destination.file, {
       id,
       hostname,
-      ...(username === undefined ? {} : { username }),
+      ...(username === undefined || isShared(destination.file, session) ? {} : { username }),
       ...(written?.webdavHostname === undefined
         ? {}
         : { webdavHostname: written.webdavHostname }),
@@ -176,7 +176,9 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
   if (knownUsername === undefined) {
     const entered = await vscode.window.showInputBox({
       title: stepTitle('username (optional)'),
-      prompt: 'Business Manager username. Leave blank to be asked on the first switch.',
+      prompt:
+        'Leave blank to be asked on the first switch. In a list shared with your team, everybody ' +
+        'would be asked to sign in as this person.',
       placeHolder: 'first.last@example.com',
     });
     if (entered === undefined) {
@@ -244,7 +246,10 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       id,
       hostname,
       ...(label === '' ? {} : { label }),
-      ...(username === '' ? {} : { username }),
+      // One they typed themselves is kept: they were told who would see it.
+      ...(username === '' || (knownUsername !== undefined && isShared(destination.file, session))
+        ? {}
+        : { username }),
       ...(codeVersion === '' ? {} : { codeVersion }),
       ...(protectedChoice.value ? { protected: true } : {}),
     });

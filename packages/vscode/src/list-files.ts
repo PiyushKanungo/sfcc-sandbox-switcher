@@ -8,10 +8,12 @@
 
 import {
   type Sandbox,
+  type SandboxList,
   addSandbox,
   checkGitExposure,
   loadSandboxListFile,
   projectSandboxListPath,
+  setSharedStorefronts,
   userSandboxListPath,
 } from '@dw-json-manager/core';
 import * as fs from 'fs';
@@ -68,6 +70,36 @@ function forDisplay(file: string): string {
 }
 
 /**
+ * Put everything from one list file into another.
+ *
+ * Into a new file it is a plain copy, so comments and anything this version does not know come
+ * along. Into a list that already exists, only what is missing there is added.
+ *
+ * @returns the names that were already taken, which are left alone.
+ */
+function moveList(list: SandboxList, from: string, to: string): string[] {
+  if (!fs.existsSync(to) || fs.statSync(to).size === 0) {
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    return [];
+  }
+
+  const there = loadSandboxListFile(to, 'user');
+  const taken = new Set(there.sandboxes.map((sandbox) => sandbox.id));
+  for (const { source: _source, protected: isProtected, ...sandbox } of list.sandboxes) {
+    if (!taken.has(sandbox.id)) {
+      addSandbox(to, { ...sandbox, ...(isProtected ? { protected: true } : {}) });
+    }
+  }
+  const known = new Set(there.sites.map((site) => site.site));
+  const missing = list.sites.filter((site) => !known.has(site.site));
+  if (missing.length > 0) {
+    setSharedStorefronts(to, [...there.sites, ...missing]);
+  }
+  return list.sandboxes.filter((sandbox) => taken.has(sandbox.id)).map((sandbox) => sandbox.id);
+}
+
+/**
  * Ask where the personal list should live, and take its contents with it.
  *
  * Moving the entries is offered rather than assumed, but it is offered: a relocation that
@@ -89,12 +121,16 @@ async function relocatePersonalList(): Promise<string | undefined> {
     return undefined;
   }
 
-  const existing = loadSandboxListFile(current, 'user').sandboxes;
-  if (existing.length > 0) {
+  const list = loadSandboxListFile(current, 'user');
+  const existing = list.sandboxes;
+  let notMoved: string[] = [];
+  if (existing.length > 0 || list.sites.length > 0) {
     const choice = await vscode.window.showInformationMessage(
-      existing.length === 1
-        ? 'Your personal list has 1 sandbox. Move it to the new location?'
-        : `Your personal list has ${existing.length} sandboxes. Move them to the new location?`,
+      existing.length === 0
+        ? 'Your personal list has storefront sites in it. Move them to the new location?'
+        : existing.length === 1
+          ? 'Your personal list has 1 sandbox. Move it to the new location?'
+          : `Your personal list has ${existing.length} sandboxes. Move them to the new location?`,
       'Move them',
       'Start empty',
     );
@@ -103,20 +139,7 @@ async function relocatePersonalList(): Promise<string | undefined> {
     }
     if (choice === 'Move them') {
       try {
-        for (const sandbox of existing) {
-          addSandbox(chosen.fsPath, {
-            id: sandbox.id,
-            hostname: sandbox.hostname,
-            ...(sandbox.label === undefined ? {} : { label: sandbox.label }),
-            ...(sandbox.codeVersion === undefined ? {} : { codeVersion: sandbox.codeVersion }),
-            ...(sandbox.username === undefined ? {} : { username: sandbox.username }),
-            ...(sandbox.webdavHostname === undefined
-              ? {}
-              : { webdavHostname: sandbox.webdavHostname }),
-            ...(sandbox.aliases === undefined ? {} : { aliases: sandbox.aliases }),
-            ...(sandbox.protected ? { protected: true } : {}),
-          });
-        }
+        notMoved = moveList(list, current, chosen.fsPath);
       } catch (error) {
         void vscode.window.showErrorMessage(
           `Could not move your personal list: ${(error as Error).message}`,
@@ -131,9 +154,26 @@ async function relocatePersonalList(): Promise<string | undefined> {
     .getConfiguration('sfccSandboxSwitcher')
     .update('sandboxListPath', chosen.fsPath, vscode.ConfigurationTarget.Global);
 
+  if (notMoved.length > 0) {
+    void vscode.window.showWarningMessage(
+      `The new list already had ${notMoved.join(', ')}, so those were left as they are there. ` +
+        'Your old list is unchanged.',
+    );
+  }
+
   // The old file is left alone rather than deleted: nothing here is worth destroying, and a
   // copy somebody can still open is the difference between a move and a loss.
   return chosen.fsPath;
+}
+
+/**
+ * Whether a file is the list the whole team gets.
+ *
+ * A username taken from somebody's own `dw.json` does not belong there: everybody else would be
+ * asked to sign in as that person. Without one, each of them signs in as themselves.
+ */
+export function isShared(file: string, session: Session & { kind: 'ready' }): boolean {
+  return file === projectSandboxListPath(session.projectDir);
 }
 
 /** Where a new entry goes, and what was decided about source control on the way. */

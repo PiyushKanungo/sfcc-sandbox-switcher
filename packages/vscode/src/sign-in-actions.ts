@@ -6,7 +6,7 @@
  * the keychain; nothing here returns one to a screen.
  */
 
-import { applyPasswordUpdate, sandboxLabel } from '@dw-json-manager/core';
+import { preparePasswordUpdate, sandboxLabel } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
@@ -55,7 +55,7 @@ async function askForKey(target: SignInTarget): Promise<string | undefined> {
   return key === '' ? undefined : key;
 }
 
-/** Put a changed sign-in into `dw.json` when it is for the sandbox in use. */
+/** Put a changed sign-in into `dw.json` when it is the one in use. */
 async function useNow(
   session: Ready,
   target: SignInTarget,
@@ -65,11 +65,15 @@ async function useNow(
   if (target.sandbox.hostname !== session.hostname) {
     return false;
   }
-  await uploads.during(
-    () => applyPasswordUpdate(session.file, target.sandbox.hostname, value),
-    readSession,
+  const prepared = preparePasswordUpdate(
+    session.file,
+    { hostname: target.sandbox.hostname, username: target.username },
+    value,
   );
-  return true;
+  if (prepared.changed) {
+    await uploads.during(prepared.write, readSession);
+  }
+  return prepared.changed;
 }
 
 /** An answer to "how do you sign in here?", saved only if whatever asked goes on to succeed. */

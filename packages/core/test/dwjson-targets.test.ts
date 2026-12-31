@@ -8,8 +8,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  applyPasswordUpdate,
   configProblems,
+  preparePasswordUpdate,
   prepareSwitch,
   readConfigEntries,
   readTargets,
@@ -223,7 +223,7 @@ describe('switching any known format', () => {
     expect(parseDwJson(after)).not.toHaveProperty('name');
   });
 
-  it('prefers the entry already in use, then the matching username', () => {
+  it('prefers the matching username, then the entry already in use', () => {
     const configs = [
       { name: 'a', hostname: UAT, username: 'someone' },
       { name: 'b', hostname: UAT, username: 'uat-user' },
@@ -233,7 +233,8 @@ describe('switching any known format', () => {
         (parseDwJson(switchDwJson(json(value), TO_UAT, OPTIONS)) as Loose)['configs'] as Loose[]
       ).find((entry) => entry['active'] === true)?.['name'];
     expect(pick({ configs })).toBe('b');
-    expect(pick({ configs: [{ ...configs[0], active: true }, configs[1]] })).toBe('a');
+    const twins = ['c', 'd'].map((name) => ({ name, hostname: UAT }));
+    expect(pick({ configs: [twins[0], { ...twins[1], active: true }] })).toBe('d');
   });
 });
 
@@ -359,6 +360,40 @@ describe('reading', () => {
   });
 });
 
+describe('two people on one sandbox', () => {
+  const CI = { name: 'ci', hostname: UAT, username: 'ci-user', password: 'ci-only-copy' };
+  const change = (source: unknown): Loose =>
+    parseDwJson(switchDwJson(json(source), TO_UAT, OPTIONS));
+
+  it('never writes over the entry of somebody else', () => {
+    const after = change({ hostname: DEV, configs: [{ ...CI, active: true }] });
+    expect(after['configs']).toEqual([{ ...CI, active: false }]);
+    // With no entry active, Salesforce's tools fall back to the top level.
+    expect(after).toMatchObject({ hostname: UAT, username: 'uat-user', password: 'uat-secret' });
+    expect(readTargets(after).salesforce).toBeUndefined();
+  });
+
+  it('uses the entry with the right name, even when the other one is active', () => {
+    const mine = { name: 'mine', hostname: UAT, username: 'UAT-User', password: 'old' };
+    const after = change({ hostname: DEV, configs: [{ ...CI, active: true }, mine] });
+    expect((after['configs'] as Loose[]).map((entry) => [entry['active'], entry['password']])).toEqual(
+      [
+        [false, 'ci-only-copy'],
+        [true, 'uat-secret'],
+      ],
+    );
+  });
+
+  it('does not put a new password next to another name', () => {
+    const source = { hostname: UAT, username: 'deploy', password: 'theirs', configs: [CI] };
+    const file = writeFile(path.join(makeTempDir(), 'dw.json'), json(source));
+    const prepared = preparePasswordUpdate(file, { hostname: UAT, username: 'me' }, 'mine');
+    expect(prepared.changed).toBe(false);
+    prepared.write();
+    expect(parseDwJson(fs.readFileSync(file, 'utf8'))).toEqual(source);
+  });
+});
+
 describe('passwords', () => {
   it('updates every copy for that sandbox and no other', () => {
     const file = writeFile(
@@ -373,7 +408,7 @@ describe('passwords', () => {
         ],
       }),
     );
-    applyPasswordUpdate(file, DEV, 'new');
+    preparePasswordUpdate(file, { hostname: DEV, username: 'me' }, 'new').write();
     const after = parseDwJson(fs.readFileSync(file, 'utf8')) as Loose;
     expect(after['password']).toBe('new');
     expect((after['configs'] as Loose[]).map((entry) => entry['password'])).toEqual([

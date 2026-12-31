@@ -74,6 +74,13 @@ export class Uri {
   }
 }
 
+export class RelativePattern {
+  constructor(
+    public readonly baseUri: Uri,
+    public readonly pattern: string,
+  ) {}
+}
+
 export interface StatusBarItem {
   text: string;
   tooltip: MarkdownString | string | undefined;
@@ -173,6 +180,7 @@ export function resetMock(): void {
   lastPanel = undefined;
   lastStatusBarItem = undefined;
   lastQuickPick = undefined;
+  watchers.length = 0;
   prophet.reset();
   executedCommands.length = 0;
   responses.inputBox.length = 0;
@@ -217,6 +225,16 @@ export const state: {
 export function setWorkspaceFolder(fsPath: string): void {
   state.workspaceFolders = [{ uri: Uri.file(fsPath), name: 'test', index: 0 }];
 }
+
+/** Every file watcher created, so a test can check what is watched and report a change. */
+export const watchers: Array<{
+  glob: string | RelativePattern;
+  fire: () => void;
+  disposed: boolean;
+}> = [];
+
+/** Move the focus to or away from the window. */
+export let focusWindow: (focused: boolean) => void = () => undefined;
 
 const noopDisposable = { dispose: (): void => undefined };
 
@@ -453,6 +471,11 @@ export const window = {
     return noopDisposable;
   },
 
+  onDidChangeWindowState(handler: (change: { focused: boolean }) => void): { dispose(): void } {
+    focusWindow = (focused) => handler({ focused });
+    return noopDisposable;
+  },
+
   createOutputChannel(name: string): any {
     const channel = {
       name,
@@ -504,12 +527,19 @@ export const workspace = {
     };
   },
 
-  createFileSystemWatcher(_glob: string) {
+  createFileSystemWatcher(glob: string | RelativePattern) {
+    const watcher = { glob, fire: (): void => undefined, disposed: false };
+    watchers.push(watcher);
     return {
-      onDidChange: () => noopDisposable,
+      onDidChange: (handler: () => void) => {
+        watcher.fire = handler;
+        return noopDisposable;
+      },
       onDidCreate: () => noopDisposable,
       onDidDelete: () => noopDisposable,
-      dispose: () => undefined,
+      dispose: () => {
+        watcher.disposed = true;
+      },
     };
   },
 

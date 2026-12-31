@@ -37,17 +37,21 @@ export function unknownEntries(session: Ready): ConfigEntry[] {
   });
 }
 
-/** Offer the import once per project, remembered across restarts. */
-export function offerImport(session: Session, memory: vscode.Memento | undefined): void {
+/**
+ * Offer the import once per project, remembered across restarts.
+ *
+ * @returns whether it asked, so that nothing else asks at the same time.
+ */
+export function offerImport(session: Session, memory: vscode.Memento | undefined): boolean {
   // Two tools on different sandboxes is the more urgent thing to say, and one message at a
   // time is what gets read.
   if (session.kind !== 'ready' || memory === undefined || session.salesforce !== undefined) {
-    return;
+    return false;
   }
   const count = unknownEntries(session).length;
   const key = `importOffered:${session.file}`;
   if (count === 0 || memory.get<boolean>(key) === true) {
-    return;
+    return false;
   }
   void memory.update(key, true);
 
@@ -63,6 +67,7 @@ export function offerImport(session: Session, memory: vscode.Memento | undefined
         void vscode.commands.executeCommand('sfccSandboxSwitcher.importSandboxes');
       }
     });
+  return true;
 }
 
 /** Turn a name into a valid, unused id. */

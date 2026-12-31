@@ -20,11 +20,12 @@ export {
 } from './dwjson';
 
 export {
-  applyPasswordUpdate,
   configProblems,
+  preparePasswordUpdate,
   prepareSwitch,
   readConfigEntries,
   readTargets,
+  readTopLevel,
   readTopLevelOnly,
   removeConfigPasswords,
   switchDwJson,

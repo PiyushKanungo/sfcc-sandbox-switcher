@@ -228,6 +228,11 @@ export function readConfigEntries(dwJson: DwJson): ConfigEntry[] {
   return entriesOf(dwJson as Entry).flatMap(({ entry }) => describeEntry(entry) ?? []);
 }
 
+/** The top level, which is what Prophet signs in with and what a switch replaces. */
+export function readTopLevel(dwJson: DwJson): ConfigEntry | undefined {
+  return describeEntry(dwJson);
+}
+
 /**
  * The top-level sandbox, when nothing in `configs` repeats it.
  *
@@ -323,7 +328,18 @@ class Editor {
   }
 }
 
-/** Pick the entry to activate when more than one has the target's address. */
+/** Whether an object is this person's, or nobody's in particular. */
+function belongsTo(entry: Entry, username: string): boolean {
+  const own = text(entry['username']);
+  return own === undefined || own.trim().toLowerCase() === username.trim().toLowerCase();
+}
+
+/**
+ * Pick the entry to activate when more than one has the target's address.
+ *
+ * One that signs in as somebody else is never picked. It is a different login to the same
+ * sandbox, such as a build server's, and activating it would write over the only copy.
+ */
 function matchingEntry(
   root: Entry,
   hostname: string,
@@ -331,13 +347,13 @@ function matchingEntry(
 ): { index: number; entry: Entry } | undefined {
   const matches = entriesOf(root).filter(({ entry }) => {
     const candidate = readField(entry, 'hostname');
-    return candidate !== undefined && comparable(candidate) === hostname;
+    return (
+      candidate !== undefined && comparable(candidate) === hostname && belongsTo(entry, username)
+    );
   });
-  return (
-    matches.find(({ entry }) => entry['active'] === true) ??
-    matches.find(({ entry }) => entry['username'] === username) ??
-    matches[0]
-  );
+  const named = matches.filter(({ entry }) => text(entry['username']) !== undefined);
+  const best = named.length > 0 ? named : matches;
+  return best.find(({ entry }) => entry['active'] === true) ?? best[0];
 }
 
 /**
@@ -355,6 +371,11 @@ export function switchDwJson(
   const target = comparable(patch.hostname);
   const before = readTargets(root);
   const match = matchingEntry(root, target, patch.username);
+  // Its code version and upload address belong to the sandbox, whoever signs in to it.
+  const details =
+    match?.entry ??
+    entriesOf(root).find(({ entry }) => comparable(readField(entry, 'hostname') ?? '') === target)
+      ?.entry;
   const editor = new Editor(source, options);
 
   const previous = readField(root, 'hostname');
@@ -365,7 +386,7 @@ export function switchDwJson(
   // spelling Prophet does not read, or only inside the entry being switched away from.
   const codeVersion =
     patch.codeVersion ??
-    (match === undefined ? undefined : readField(match.entry, 'codeVersion')) ??
+    (details === undefined ? undefined : readField(details, 'codeVersion')) ??
     text(root['code-version']) ??
     readField(root, 'codeVersion') ??
     (text(root['version']) === undefined ? before.codeVersion : undefined);
@@ -383,7 +404,7 @@ export function switchDwJson(
   // previous one even though the hostname beside it is right.
   const webdavHostname =
     patch.webdavHostname ??
-    (match === undefined ? undefined : readField(match.entry, 'webdavHostname')) ??
+    (details === undefined ? undefined : readField(details, 'webdavHostname')) ??
     (moved ? undefined : readField(root, 'webdavHostname'));
   editor.setField([], 'webdavHostname', webdavHostname);
 
@@ -432,24 +453,33 @@ export function switchDwJson(
   return editor.text;
 }
 
-/** Replace the password wherever the file holds one for this sandbox. */
+/** Replace the password wherever the file holds one for this person on this sandbox. */
 export function updateDwJsonPassword(
   source: string,
-  hostname: string,
+  account: { hostname: string; username: string },
   password: string,
   options: InsertOptions,
 ): string {
   const root = parseDwJson(source) as Entry;
   const editor = new Editor(source, options);
-  const target = comparable(hostname);
+  const target = comparable(account.hostname);
 
   const topLevel = readField(root, 'hostname');
-  if (topLevel !== undefined && comparable(topLevel) === target) {
+  if (
+    topLevel !== undefined &&
+    comparable(topLevel) === target &&
+    belongsTo(root, account.username)
+  ) {
     editor.text = patchDwJson(editor.text, { password }, options);
   }
   for (const { index, entry } of entriesOf(root)) {
     const own = readField(entry, 'hostname');
-    if (own !== undefined && comparable(own) === target && entry['password'] !== undefined) {
+    if (
+      own !== undefined &&
+      comparable(own) === target &&
+      belongsTo(entry, account.username) &&
+      entry['password'] !== undefined
+    ) {
       editor.set(['configs', index], 'password', password);
     }
   }
@@ -473,7 +503,7 @@ export function removeConfigPasswords(filePath: string, hostnames: readonly stri
   writeDwJson(filePath, editor.text);
 }
 
-/** A switch worked out in full but not yet written. */
+/** A change worked out in full but not yet written. */
 export interface PreparedSwitch {
   /** False when the file already says all of this, so nothing downstream needs restarting. */
   changed: boolean;
@@ -495,11 +525,14 @@ export function prepareSwitch(filePath: string, patch: SwitchPatch): PreparedSwi
   };
 }
 
-/** Read, update the password, and write. */
-export function applyPasswordUpdate(filePath: string, hostname: string, password: string): void {
+/** The same for a new password. Unchanged when the file signs in as somebody else. */
+export function preparePasswordUpdate(
+  filePath: string,
+  account: { hostname: string; username: string },
+  password: string,
+): PreparedSwitch {
   const file = readDwJson(filePath);
-  writeDwJson(
-    filePath,
-    updateDwJsonPassword(file.text, hostname, password, { eol: file.eol, indent: file.indent }),
-  );
+  const options = { eol: file.eol, indent: file.indent };
+  const next = updateDwJsonPassword(file.text, account, password, options);
+  return { changed: next !== file.text, write: () => writeDwJson(filePath, next) };
 }

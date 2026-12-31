@@ -16,8 +16,22 @@ This is enforced structurally rather than promised:
 - CI runs `npm audit` on every push, and the shipped dependency tree is small enough to
   read in full.
 
-The one network action the tool ever takes is opening Business Manager **in your browser**,
-at your explicit request, using a URL built from the hostname you configured.
+The one thing it does with the network is open a page **in your browser** when you ask: Business
+Manager, the logs or a storefront, using the addresses you configured.
+
+## AI tools
+
+If you say yes to connecting AI tools, a `sandbox` command is put in `~/.dw-json-manager/bin`. It
+leaves a request in `~/.dw-json-manager/agent`, and the VS Code window that has the project open
+decides what to do with it.
+
+- That folder holds sandbox names, addresses, code versions and folder paths. Passwords, keys and
+  usernames are never written there or printed.
+- A protected sandbox always needs a click in VS Code.
+- Any program running as you can ask for a switch between saved sandboxes, just as it could already
+  edit `dw.json`.
+- An AI tool that can read your files can read `dw.json`, password included. The instructions ask it
+  to keep that out of the chat, but nothing enforces it.
 
 ## Where secrets live
 
@@ -57,7 +71,9 @@ The extension does this for you: when the active `dw.json` sits in a git reposit
 ### The plaintext fallback store
 
 For machines with no working keychain (a headless CI box, a container without libsecret),
-there is a fallback file at `~/.dw-json-manager/credentials.json`. It is:
+the code has a fallback file at `~/.dw-json-manager/credentials.json`. **The extension never uses it**
+and has no setting that turns it on. It was written for a command-line version that is not built. It
+is:
 
 - **Opt-in only.** Constructing it without explicitly passing `allowInsecureFileStore: true`
   throws. It is never selected automatically.
@@ -132,12 +148,10 @@ an offline share degrades function rather than breaking startup.
 
 ## Reporting a vulnerability
 
-Please report security issues privately through GitHub's **Report a vulnerability** flow on
-this repository rather than opening a public issue. While the repository is private, use the
-**Q & A** tab on the [Marketplace
-listing](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
-instead — say only that it is a security report and I will take it from there. Include the version and platform, and a
-reproduction if you have one.
+Please do not put the details in a public issue. [Open an
+issue](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/issues) that says only that you have a
+security report, and I will arrange a private way to send it. Then include the version, the platform
+and a way to reproduce it if you have one.
 
 **Never include a real hostname, username or password in a report** — a placeholder is always
 sufficient to describe the problem.

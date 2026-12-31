@@ -1,8 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
-Every tool that reads `dw.json` ends a switch on the same sandbox.
+Your AI tools can switch sandboxes for you, and every tool that reads `dw.json` ends a switch on the
+same one.
+
+**AI tools can check and switch your sandbox.** Say yes once, and Claude Code, Codex, GitHub Copilot
+CLI, Gemini CLI and Antigravity learn a small `sandbox` command. When work needs another sandbox, the
+AI asks you, and the switch goes through this extension instead of an edit to `dw.json`. A protected
+sandbox always needs your click in VS Code. The command never shows a password. **Connect AI Tools**
+in the command palette changes your choice, and disconnecting or uninstalling takes our lines out of
+their files again. Tested with Claude Code so far.
+
+**A switch no longer loses a password or key that was only in `dw.json`.** One pasted in by hand, or
+there since before you installed this, was written over by the first switch away. It is now saved to
+your keychain first. If a different one is already saved, you choose which to keep.
+
+**Two logins for one sandbox stay apart.** A switch or a password update could write your details over
+those of another user, such as a build server.
+
+**Your username stays out of the team's list.** Saving a sandbox to **This project** used to include
+the username from your `dw.json`, so teammates were asked to sign in as you.
+
+**Moving your personal list takes everything with it.** Storefront sites and comments used to stay
+behind.
 
 **Prophet no longer keeps uploading to the previous sandbox.** Prophet takes its address and
 password from `dw.json` when uploads start, and keeps them until uploads start again. After a
@@ -12,6 +33,11 @@ first and gives you a button to start them on the new sandbox. It then checks th
 did, because Prophet needs a moment to read the file, and longer in a large project. Nothing
 starts by itself, since starting replaces every cartridge there. The same now happens when
 `dw.json` is changed by hand or by git, and when you update a password.
+
+**The status bar keeps up with your sandbox list.** If your personal list is kept outside the
+project, adding a sandbox to it by hand left the status bar marking that sandbox as unknown. The
+list is now watched wherever it is. The files behind the status bar are also checked every few
+seconds and whenever you come back to the window, so a missed change corrects itself.
 
 **Salesforce's B2C tools follow a switch.** They read a `configs` list and use the entry marked
 active, which a switch did not touch. Both places are now written together. The other spellings of

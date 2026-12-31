@@ -191,7 +191,11 @@ describe('abandoning a switch', () => {
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 
     expect(fs.readFileSync(path.join(dir, 'dw.json'), 'utf8')).toContain('abcd-002');
-    expect([...secrets.secrets.keys()]).toEqual([ACCOUNT_QA]);
+    // Also the one the switch replaced, which was in the file and nowhere else.
+    expect([...secrets.secrets.keys()]).toEqual([
+      ACCOUNT_QA.replace('abcd-002', 'abcd-001'),
+      ACCOUNT_QA,
+    ]);
   });
 });
 

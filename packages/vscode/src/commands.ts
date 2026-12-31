@@ -12,6 +12,7 @@ import {
   shortenHostname,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { chooseAiTools } from './ai/connect';
 import { runAddSandbox, saveActiveSandbox } from './add-sandbox';
 import { showDiagnostics } from './diagnostics';
 import { editSandbox, editSandboxEntry } from './edit-sandbox';
@@ -50,6 +51,10 @@ export interface CommandContext {
   uploads: ProphetUploads;
   /** The passwords and keys page. */
   page: SignInPage;
+  /** The extension's own folder under the home directory. */
+  home: string;
+  /** Answers that hold for every project. */
+  memory: vscode.Memento | undefined;
   diagnosticsChannel: vscode.OutputChannel;
   extensionVersion: string;
 }
@@ -377,6 +382,11 @@ export function registerCommands(context: CommandContext): vscode.Disposable[] {
     command('sfccSandboxSwitcher.clearCredential', () =>
       runClearCredential(context),
     ),
+
+    command('sfccSandboxSwitcher.connectAiTools', async () => {
+      await chooseAiTools(context.home, context.memory);
+      context.refresh();
+    }),
 
     command('sfccSandboxSwitcher.showDiagnostics', async () => {
       context.refresh();

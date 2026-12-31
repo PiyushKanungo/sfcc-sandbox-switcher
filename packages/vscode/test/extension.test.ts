@@ -753,8 +753,9 @@ describe('the first run', () => {
     expect(list.sandboxes[0]).toMatchObject({
       id: 'dev',
       hostname: 'abcd-001.dx.commercecloud.salesforce.com',
-      username: 'first.last@example.com',
     });
+    // The team gets this file, and nobody agreed to have their username in it.
+    expect(list.sandboxes[0]).not.toHaveProperty('username');
     // Nothing else was asked for.
     expect(responses.inputBox).toHaveLength(0);
     expect(responses.quickPick).toHaveLength(0);

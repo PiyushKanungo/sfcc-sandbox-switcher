@@ -329,6 +329,70 @@ describe('moving the personal list', () => {
     expect(fs.existsSync(personal)).toBe(true);
   });
 
+  /** Move the personal list to `target` on the way to adding a sandbox. */
+  async function move(before: string, target: string): Promise<void> {
+    makeWorkspace();
+    activateExtension();
+    const personal = path.join(process.env['DW_JSON_MANAGER_HOME'] as string, 'sandboxes.json');
+    fs.mkdirSync(path.dirname(personal), { recursive: true });
+    fs.writeFileSync(personal, before);
+    mock.state.saveDialogResult = target;
+    responses.inputBox.push('efgh-009', 'new-one', '', '', '');
+    responses.quickPick.push((items: Array<{ label: string }>) => items[0]);
+    // The list has sites, so the form also asks about their addresses.
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.includes('Done')),
+    );
+    responses.quickPickItemButton.push((items: Array<{ label: string; buttons?: unknown[] }>) => {
+      const item = items.find((entry) => entry.label.includes('Personal'));
+      return { item, button: item?.buttons?.[0] };
+    });
+    responses.informationMessage.push('Move them');
+    await registeredCommands.get('sfccSandboxSwitcher.addSandbox')?.();
+  }
+  const newFile = (): string => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-moved-'));
+    temporaryDirectories.push(elsewhere);
+    return path.join(elsewhere, 'my-list.json');
+  };
+  const sandbox = (id: string, label?: string): object => ({
+    id,
+    hostname: 'wxyz-001.dx.commercecloud.salesforce.com',
+    ...(label === undefined ? {} : { label }),
+  });
+
+  it('takes the sites, comments and unknown fields along', async () => {
+    const target = newFile();
+    await move(
+      `{\n  // mine\n  "sites": ["RefArch"],\n  "later": 1,\n  "sandboxes": [${JSON.stringify(sandbox('kept'))}]\n}\n`,
+      target,
+    );
+    const moved = fs.readFileSync(target, 'utf8');
+    for (const part of ['// mine', '"sites": ["RefArch"]', '"later": 1', 'kept', 'new-one']) {
+      expect(moved).toContain(part);
+    }
+  });
+
+  it('adds what is missing to a list that is already there', async () => {
+    const target = newFile();
+    fs.writeFileSync(
+      target,
+      JSON.stringify({ sites: ['SiteA'], sandboxes: [sandbox('dev', 'theirs')] }),
+    );
+    await move(
+      JSON.stringify({ sites: ['SiteA', 'SiteB'], sandboxes: [sandbox('dev', 'mine'), sandbox('uat')] }),
+      target,
+    );
+    const moved = JSON.parse(fs.readFileSync(target, 'utf8')) as {
+      sites: unknown[];
+      sandboxes: Array<{ id: string; label?: string }>;
+    };
+    expect(moved.sites).toEqual(['SiteA', 'SiteB']);
+    expect(moved.sandboxes.map((entry) => entry.id)).toEqual(['dev', 'uat', 'new-one']);
+    expect(moved.sandboxes[0]?.label).toBe('theirs');
+    expect(shown.warnings.join()).toContain('already had dev');
+  });
+
   it('can leave them behind, when that is what you say', async () => {
     makeWorkspace();
     activateExtension();

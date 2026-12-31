@@ -1,6 +1,7 @@
 # SFCC Sandbox Switcher
 
-**Always know which SFCC sandbox you are uploading to. Switch instances in two clicks.**
+**Always know which SFCC sandbox you are uploading to. Switch in two clicks, or let your AI tool
+switch for you.**
 
 Salesforce Commerce Cloud developers work against several sandboxes, but `dw.json` holds
 exactly one. So everyone improvises the same workaround: a text file of hostnames and
@@ -15,17 +16,28 @@ until someone else notices broken code on a shared sandbox.
 This extension puts the active sandbox in your status bar and makes switching a two-click
 operation. It is a guardrail that happens to also save the typing.
 
-Around that it does the rest of the connection housekeeping: passwords and WebDAV keys in your OS keychain
-rather than a text file, Business Manager, logs and storefronts one click from any sandbox in
-your list, and a warning when `dw.json` is sitting somewhere it could be committed.
+It also keeps your passwords and WebDAV keys in your OS keychain, opens Business Manager, logs and
+storefronts for any sandbox in your list, and warns you when `dw.json` could be committed.
 
-![Switching sandbox from the status bar](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo.gif)
+![Switching from the status bar, then from an AI chat, with a protected sandbox asking first](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-0.8.0.gif)
+
+## Getting started
+
+1. Open a project containing a `dw.json`. The indicator appears, showing the instance you are
+   already pointed at.
+2. Click it. The first row offers to **save that sandbox to your list** — two questions, since
+   the address and username are read from `dw.json`.
+3. From then on the picker switches between saved sandboxes. You can also type an address or
+   an on-demand id like `abcd-001` to switch straight away without saving it; it offers to
+   save that afterwards too.
+
+The extension ships with an empty list and no bundled hostnames.
 
 ## What you get
 
 **An indicator that is always right.** The status bar shows the instance you are pointed at
 and its code version. Hand-edit `dw.json`, run `git checkout`, let another tool rewrite it —
-the indicator updates immediately, no reload.
+the indicator follows by itself, no reload.
 
 **Protected instances look different.** Flag your shared integration and QA boxes as
 `protected`. They get a warning-coloured status bar and ask for confirmation before you switch
@@ -34,11 +46,67 @@ remembers making.
 
 **Passwords and keys out of plaintext files.** They go to your operating system's keychain via
 VS Code's `SecretStorage`. You are asked once per sandbox, and one page shows what is saved where
-and when each key runs out.
+and when each key runs out. If a password or key was only in `dw.json`, a switch saves it to your
+keychain before replacing it.
+
+**One switch for every tool.** Prophet and Salesforce's own B2C tools read `dw.json` differently. A
+switch puts them all on the same sandbox, and stops Prophet's uploads first so nothing lands on the
+old one.
+
+**Your AI tool can switch too.** Ask in the chat, say yes, and it goes through this extension. A
+protected sandbox still needs your click in VS Code. [How that works](#let-your-ai-tool-switch-for-you).
 
 **A sandbox list your team can share.** Commit a `sandboxes.json` next to `dw.json` and
 everyone gets the same list. Personal sandboxes live in your home directory and merge on top,
 so your own instances never need to go in the shared file.
+
+## Let your AI tool switch for you
+
+Working in a chat, you can ask which sandbox you are on, or be asked:
+
+> **AI:** This needs checking on uat. You are on dev. Shall I switch?
+> **You:** Yes
+> **AI:** Switched. You are now on uat.
+
+Once you have two sandboxes saved, the extension asks one question: may your AI tools do this? Say
+**Yes** and start a new chat. That is the whole setup. To change your mind, run **SFCC Sandbox:
+Connect AI Tools** and untick a tool.
+
+**What Yes does.** It puts a small `sandbox` command in `~/.dw-json-manager/bin`, and adds a few
+marked lines about it to your personal instruction file for each AI tool you use. Unticking a tool
+takes its lines out again. Project files are never touched.
+
+| Tool | File |
+|---|---|
+| Claude Code | `~/.claude/CLAUDE.md` |
+| Codex | `~/.codex/AGENTS.md` |
+| GitHub Copilot CLI | `~/.copilot/copilot-instructions.md` |
+| Gemini CLI and Antigravity | `~/.gemini/GEMINI.md` |
+
+**What the AI tool can do.** Two things, and you can type them in a terminal as well:
+
+```
+sandbox status          which sandbox this project uses, and the others available
+sandbox switch <name>   switch to another saved sandbox, through VS Code
+```
+
+- The switch is done by this extension, with everything a normal switch does. Prophet's uploads are
+  stopped first.
+- **A protected sandbox always needs your click in VS Code**, even if you turned that question off
+  for yourself. If the AI tool has stopped waiting by then, nothing is switched.
+- The command never shows a password or key. If a sandbox has none saved, you are sent to VS Code to
+  switch to it once yourself.
+- VS Code has to be open on the project.
+
+**More than one editor.** VS Code, Cursor and similar editors on one computer share the command, and
+the newest version is kept. Uninstalling this extension from one of them disconnects your AI tools in
+all of them. Run **Connect AI Tools** in the other to set it up again.
+
+**What to expect.** Your AI tool may ask before it runs the command. This was tested with Claude
+Code. The others are set up the way their documentation describes, but have not been tested yet.
+AI tools follow instructions most of the time, not always. One that edits `dw.json` directly skips
+the question about protected sandboxes, though the status bar still shows where you ended up. These
+lines also do not stop an AI tool from reading `dw.json`, which has your password in it.
 
 ## It works alongside Prophet, not instead of it
 
@@ -88,87 +156,6 @@ Two things it cannot do anything about:
 - Some tools read `dw.json` only once. The older `sfcc-dev-mcp` server stays on the previous
   sandbox until you restart it.
 
-## Your `dw.json` survives intact
-
-Real connection files carry `cartridge`, `client-id`, `client-secret`, `p12`, `self-signed`,
-and vendor keys like `sitecode`. A switch changes the connection fields, marks the matching `configs` entry active, and changes
-**nothing else** —
-key order, indentation, line endings and the trailing newline are all preserved byte-for-byte.
-
-## Designed for a locked-down work laptop
-
-No admin rights. No native modules to compile. **No child processes and no network calls at
-all** — nothing for EDR, AppLocker or PowerShell Constrained Language Mode to block. No
-telemetry, no crash reporting, no update pings.
-
-If your home directory is redirected to a network share, set `DW_JSON_MANAGER_HOME` to a local
-directory.
-
-## Getting started
-
-1. Open a project containing a `dw.json`. The indicator appears, showing the instance you are
-   already pointed at.
-2. Click it. The first row offers to **save that sandbox to your list** — two questions, since
-   the address and username are read from `dw.json`.
-3. From then on the picker switches between saved sandboxes. You can also type an address or
-   an on-demand id like `abcd-001` to switch straight away without saving it; it offers to
-   save that afterwards too.
-
-The extension ships with an empty list and no bundled hostnames.
-
-### Sandbox list format
-
-```json
-{
-  "sandboxes": [
-    {
-      "id": "dev",
-      "label": "My dev sandbox",
-      "hostname": "abcd-001.dx.commercecloud.salesforce.com",
-      "codeVersion": "version1",
-      "username": "first.last@example.com",
-      "protected": false
-    }
-  ]
-}
-```
-
-Two places a sandbox can be saved, and the extension asks which you want:
-
-| | Where it lives | Who sees it |
-|---|---|---|
-| **Personal** | `~/.dw-json-manager/sandboxes.json` | every project on your machine, and only you |
-| **This project** | `sandboxes.json` beside `dw.json` | this project only — your team too, if you commit it |
-
-Choosing **This project** the first time creates the file, and the extension then asks what to
-do about source control — see below.
-
-Each row shows the file it will write to, so the choice is never a guess about what "personal"
-and "project" mean. The folder button on the **Personal** row keeps that list somewhere else —
-a local folder, when your home directory is on a slow or offline network share. It offers to
-take the sandboxes already in it along, and leaves the old file on disk either way.
-
-Project entries win on an id collision, so a team default cannot be silently shadowed by
-something on your machine.
-
-If your team has not adopted this extension yet, a project list is an untracked file sitting in
-your changes. So choosing **This project** for the first time asks one more question, in the
-same flow:
-
-> **This project — what about source control?**
->
-> 👁 **Keep it out of my changes** — *this clone only*
-> Adds sandboxes.json to .git/info/exclude — private to your clone, and .gitignore is left alone
->
-> ⎇ **Leave it visible** — *commit it when you like*
-> sandboxes.json appears in Source Control like any other new file
-
-It names the file it would write, because it is your repository. `.git/info/exclude` is git's
-own place for per-clone ignore rules: never committed, never shared. `.gitignore` is left alone
-on purpose — editing it would change a file the whole team pulls, which is the thing you are
-avoiding. The file stays in your Explorer either way; what changes is whether it turns up in
-Source Control. When the team adopts the extension, delete the line and commit the file.
-
 ## Finding things
 
 Almost everything lives in the sandbox picker — click the status bar indicator.
@@ -184,8 +171,8 @@ Almost everything lives in the sandbox picker — click the status bar indicator
 The sandbox you are currently on is listed first and highlighted, so the row actions you
 reach for most are at the top and pressing Enter on an unchanged picker moves you nowhere.
 
-Everything is also in the command palette (`Ctrl+Shift+P`, type `SFCC`), which is the only
-place **Show Diagnostics** lives.
+Everything is also in the command palette (`Ctrl+Shift+P`, type `SFCC`). **Connect AI Tools**, **Add
+Sandboxes from dw.json** and **Show Diagnostics** are only there.
 
 ## Commands
 
@@ -201,114 +188,8 @@ place **Show Diagnostics** lives.
 | **SFCC Sandbox: Open Storefront** | Open a storefront for the active instance |
 | **SFCC Sandbox: Open Logs** | Open the active instance's WebDAV log directory |
 | **SFCC Sandbox: Forget Stored Password or Key for Active Sandbox** | Forget what is stored for the instance you are on |
+| **SFCC Sandbox: Connect AI Tools** | Choose which AI tools can check and switch your sandbox, or disconnect them |
 | **SFCC Sandbox: Show Diagnostics** | A report you can paste into a bug report — hostnames and usernames are redacted, passwords and keys never included |
-
-## Opening an instance in the browser
-
-The `⋯` on any sandbox row opens three things for **that** sandbox, not whichever one you
-happen to be pointed at. All three are also in the command palette, where they act on the
-instance you are currently on.
-
-**Business Manager** and **the logs** need no setup — both live at a fixed path on every
-instance, so the hostname is enough. The logs open the WebDAV directory listing, which is the
-place to go when you want to see what files exist or download one whole; Prophet tails them
-inside the editor and does that better.
-
-**A storefront** takes two facts, and they belong in different places.
-
-### Sites belong to the project
-
-A site id means the same thing wherever the project is deployed: `RefArch` is `RefArch` on dev,
-QA and staging. So the site list is declared once for the whole sandbox list and works on every
-entry, unchanged:
-
-```json
-{
-  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
-  "sandboxes": [
-    { "id": "dev", "hostname": "abcd-001.dx.commercecloud.salesforce.com" },
-    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
-  ]
-}
-```
-
-Add one from **Sites…** at the bottom of the picker, or the first time you ask a row to
-open a storefront. You are asked for the site id and, optionally, a name — `RefArchGlobal` says
-little, "EU storefront" says what you are opening. Nothing asks you to confirm the save:
-choosing to add a storefront is already the decision to keep it.
-
-There is no per-sandbox site list, and nothing to reason about: every sandbox shows the same
-sites, resolved against its own hostname.
-
-### An alias belongs to one sandbox
-
-An address does not travel. `https://dev-shop.example.com` is one box, and the same site on
-staging answers somewhere else — so where an instance is reached through a configured domain,
-that is an **alias**, set on that sandbox and always **against a site the project already
-has**:
-
-```json
-{
-  "sites": ["RefArch", "RefArchGlobal"],
-  "sandboxes": [
-    {
-      "id": "dev",
-      "hostname": "abcd-001.dx.commercecloud.salesforce.com",
-      "aliases": { "RefArch": "https://dev-shop.example.com" }
-    },
-    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
-  ]
-}
-```
-
-Opening **RefArch** on `dev` goes to `https://dev-shop.example.com`. Opening it on `qa` — which
-has no alias — builds the standard path on `qa`'s own hostname, as does **RefArchGlobal**
-everywhere. Leave a sandbox's aliases empty and every site resolves the ordinary way.
-
-Set them from **Storefront aliases…** on the row's `⋯` menu, from the **pencil** under
-**Storefront aliases**, or as an optional step when adding a sandbox. All three open the same
-list: every site with the address this sandbox answers on, or the standard one where it has
-none. Choosing a site edits it and returns to the list, so a project with five sites takes one
-visit rather than five. **Done** ends it, and blanking an address puts that site back on the
-standard one.
-
-Enter it in whichever form you have. Business Manager lists aliases as bare hosts under
-**Merchant Tools → SEO → Aliases**, so `dev-shop.example.com` is accepted and stored as
-`https://dev-shop.example.com` — the field shows you what it will save as you type. A scheme
-or a path you type yourself is kept exactly as entered.
-
-## Starting over
-
-Your sandbox list is a plain file you own, so resetting it is a file operation — nothing in the
-extension is hiding state somewhere else.
-
-- **Clear one list:** replace its contents with `{ "sandboxes": [] }`, or delete the file. Both
-  read as an empty list. `{}` on its own does not — the extension reports it as a file with no
-  `"sandboxes"` array, because an empty object is more often a mistake than an intention.
-- **Keep your sites, drop your sandboxes:** empty the `sandboxes` array and leave `sites` where
-  it is. They are independent.
-- **Which file:** the paths are shown on each row when you add a sandbox, and in **SFCC
-  Sandbox: Show Diagnostics**. Personal is `~/.dw-json-manager/sandboxes.json`; a project list
-  sits beside `dw.json`.
-
-Emptying a list does **not** forget your stored passwords and keys. Those live in your OS keychain
-and outlive any list that mentioned them. The **Passwords and Keys** page shows the sandboxes in
-your list, so forget them there **before** you empty it.
-
-## Settings
-
-All optional. The defaults suit most people.
-
-| Setting | Default | What it does |
-|---|---|---|
-| `sfccSandboxSwitcher.statusBar.alignment` | `right` | Which side of the status bar the indicator sits on. Move it to `left` if your right side is crowded. |
-| `sfccSandboxSwitcher.statusBar.priority` | `100` | Ordering within that side. Higher sits further left, and is less likely to be dropped when the bar runs out of room. |
-| `sfccSandboxSwitcher.confirmProtectedSwitch` | `true` | Ask before switching to an instance flagged `protected`. |
-| `sfccSandboxSwitcher.warnWhenDwJsonIsCommittable` | `true` | Warn when `dw.json` sits in a git repository with no `.gitignore` rule covering it. |
-| `sfccSandboxSwitcher.sandboxListPath` | *(blank)* | Where your personal list is kept. Blank means `~/.dw-json-manager/sandboxes.json`. Set it if you keep the file elsewhere — the list is only read from a location the extension knows about. |
-
-There is also an environment variable, `DW_JSON_MANAGER_HOME`, for machines where the home
-directory is redirected to a network share.
 
 ## Passwords and keys
 
@@ -327,6 +208,9 @@ Your other sandboxes are not affected. If a sandbox uses a key, the key is what 
 The first time you switch to a sandbox you are asked which of the two it uses. After that,
 everything is on one page: click the key in the picker's title bar, or run **SFCC Sandbox:
 Passwords and Keys**.
+
+If `dw.json` and your keychain hold different ones for the sandbox you are leaving, you are asked
+which to keep.
 
 **Your password changed?** Choose **Update** next to your username. You type the new password once
 and choose which sandboxes use it. Sandboxes with a key are left out, because writing a password
@@ -350,6 +234,107 @@ shows up as uploads that fail.
 **Forget** removes a password or key from your keychain. `dw.json` keeps the copy it already has, so
 uploads carry on with it until you replace it or switch.
 
+## Sandbox list format
+
+```json
+{
+  "sandboxes": [
+    {
+      "id": "dev",
+      "label": "My dev sandbox",
+      "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+      "codeVersion": "version1",
+      "username": "first.last@example.com",
+      "protected": false
+    }
+  ]
+}
+```
+
+Two places a sandbox can be saved, and the extension asks which you want:
+
+| | Where it lives | Who sees it |
+|---|---|---|
+| **Personal** | `~/.dw-json-manager/sandboxes.json` | every project on your machine, and only you |
+| **This project** | `sandboxes.json` beside `dw.json` | this project only — your team too, if you commit it |
+
+Only `id` and `hostname` are needed. Saving to **This project** leaves out the username from your
+`dw.json`, so each teammate signs in as themselves.
+
+Choosing **This project** the first time creates the file, and the extension then asks what to
+do about source control — see below.
+
+Each row shows the file it will write to, so the choice is never a guess about what "personal"
+and "project" mean. The folder button on the **Personal** row keeps that list somewhere else —
+a local folder, when your home directory is on a slow or offline network share. It offers to
+take everything already in it along, and leaves the old file on disk either way.
+
+Project entries win on an id collision, so a team default cannot be silently shadowed by
+something on your machine.
+
+If your team has not adopted this extension yet, a project list is an untracked file sitting in
+your changes. So choosing **This project** for the first time asks one more question, in the
+same flow:
+
+> **This project — what about source control?**
+>
+> 👁 **Keep it out of my changes** — *this clone only*
+> Adds sandboxes.json to .git/info/exclude — private to your clone, and .gitignore is left alone
+>
+> ⎇ **Leave it visible** — *commit it when you like*
+> sandboxes.json appears in Source Control like any other new file
+
+It names the file it would write, because it is your repository. `.git/info/exclude` is git's
+own place for per-clone ignore rules: never committed, never shared. `.gitignore` is left alone
+on purpose — editing it would change a file the whole team pulls, which is the thing you are
+avoiding. The file stays in your Explorer either way; what changes is whether it turns up in
+Source Control. When the team adopts the extension, delete the line and commit the file.
+
+## Opening an instance in the browser
+
+The `⋯` on any row opens Business Manager, the logs or a storefront for **that** sandbox. From the
+command palette they open for the one you are on. Business Manager and the logs need no setup.
+
+**A storefront needs a site id.** Add one from **Sites…** at the bottom of the picker, or the first
+time you open a storefront. Sites belong to the project, so you add each one once and it works on
+every sandbox.
+
+**A sandbox with its own web address needs an alias.** Set it under **Storefront aliases…** on the
+row's `⋯` menu. Business Manager lists these under **Merchant Tools → SEO → Aliases**, and
+`dev-shop.example.com` is accepted as it is written there.
+
+```json
+{
+  "sites": ["RefArch", { "site": "RefArchGlobal", "label": "EU storefront" }],
+  "sandboxes": [
+    {
+      "id": "dev",
+      "hostname": "abcd-001.dx.commercecloud.salesforce.com",
+      "aliases": { "RefArch": "https://dev-shop.example.com" }
+    },
+    { "id": "qa", "hostname": "abcd-002.dx.commercecloud.salesforce.com" }
+  ]
+}
+```
+
+Here **RefArch** on `dev` opens `https://dev-shop.example.com`. On `qa`, which has no alias, it opens
+the standard address, and so does **RefArchGlobal** on both.
+
+## Settings
+
+All optional. The defaults suit most people.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `sfccSandboxSwitcher.statusBar.alignment` | `right` | Which side of the status bar the indicator sits on. Move it to `left` if your right side is crowded. |
+| `sfccSandboxSwitcher.statusBar.priority` | `100` | Ordering within that side. Higher sits further left, and is less likely to be dropped when the bar runs out of room. |
+| `sfccSandboxSwitcher.confirmProtectedSwitch` | `true` | Ask before switching to an instance flagged `protected`. A switch by an AI tool always asks. |
+| `sfccSandboxSwitcher.warnWhenDwJsonIsCommittable` | `true` | Warn when `dw.json` sits in a git repository with no `.gitignore` rule covering it. |
+| `sfccSandboxSwitcher.sandboxListPath` | *(blank)* | Where your personal list is kept. Blank means `~/.dw-json-manager/sandboxes.json`. Set it if you keep the file elsewhere — the list is only read from a location the extension knows about. |
+
+There is also an environment variable, `DW_JSON_MANAGER_HOME`, for machines where the home
+directory is redirected to a network share.
+
 ## Code version
 
 Switching leaves `dw.json`'s `code-version` **alone** unless a sandbox explicitly declares
@@ -357,6 +342,43 @@ one, in your list or in the file's own `configs`. Which code version you deploy 
 happen to be pointed at, so nothing changes it behind your back. Set `codeVersion` on an entry
 only for an instance that genuinely needs a different one — and nothing is validated, so if
 the version does not exist, Prophet will tell you at upload time.
+
+## Your `dw.json` survives intact
+
+Real connection files carry `cartridge`, `client-id`, `client-secret`, `p12`, `self-signed`,
+and vendor keys like `sitecode`. A switch changes the connection fields, marks the matching
+`configs` entry active, and changes **nothing else** — key order, indentation, line endings and the trailing newline are all preserved byte-for-byte.
+
+## Designed for a locked-down work laptop
+
+No admin rights. No native modules to compile. **No child processes and no network calls at
+all** — nothing for EDR, AppLocker or PowerShell Constrained Language Mode to block. No
+telemetry, no crash reporting, no update pings.
+
+The `sandbox` command for AI tools is the one thing that runs outside VS Code. It exists only if you
+say yes to it. If your company blocks scripts in your home folder, it will not run, and everything
+else still works.
+
+If your home directory is redirected to a network share, set `DW_JSON_MANAGER_HOME` to a local
+directory.
+
+## Starting over
+
+Your sandbox list is a plain file you own, so resetting it is a file operation — nothing in the
+extension is hiding state somewhere else.
+
+- **Clear one list:** replace its contents with `{ "sandboxes": [] }`, or delete the file. Both
+  read as an empty list. `{}` on its own does not — the extension reports it as a file with no
+  `"sandboxes"` array, because an empty object is more often a mistake than an intention.
+- **Keep your sites, drop your sandboxes:** empty the `sandboxes` array and leave `sites` where
+  it is. They are independent.
+- **Which file:** the paths are shown on each row when you add a sandbox, and in **SFCC
+  Sandbox: Show Diagnostics**. Personal is `~/.dw-json-manager/sandboxes.json`; a project list
+  sits beside `dw.json`.
+
+Emptying a list does **not** forget your stored passwords and keys. Those live in your OS keychain
+and outlive any list that mentioned them. The **Passwords and Keys** page shows the sandboxes in
+your list, so forget them there **before** you empty it.
 
 ## One thing to be aware of
 
@@ -368,12 +390,14 @@ repository without a `.gitignore` rule covering it, and offers to add one.
 
 ## Reporting a problem
 
-Use the **Q & A** tab on this page. Include the output of **SFCC Sandbox: Show Diagnostics** —
-it is already redacted, so hostnames, usernames and paths are removed and passwords and keys are never
-included. That report usually answers the question on its own.
+[Open an issue on GitHub](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/issues), or use the
+**Q & A** tab on this page. Include the output of **SFCC Sandbox: Show Diagnostics**. Hostnames,
+usernames and paths are already removed from it, and passwords and keys are never included.
 
-Please do not paste a real sandbox hostname or a password. The whole point of this extension is
-that those stay on your machine.
+Please do not paste a real sandbox hostname or a password.
+
+The source, and [how credentials are handled](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/blob/main/SECURITY.md),
+are on GitHub.
 
 ## License
 

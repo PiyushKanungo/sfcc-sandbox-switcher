@@ -60,6 +60,11 @@ export class ProphetUploads {
   private waiting = false;
   private writtenAt = 0;
 
+  /** Whether uploads were stopped by a change and not started since. */
+  get stopped(): boolean {
+    return this.waiting;
+  }
+
   /** @param settleMs shortened by tests, which have no Prophet to wait for. */
   constructor(private readonly settleMs = SETTLE_MS) {}
 

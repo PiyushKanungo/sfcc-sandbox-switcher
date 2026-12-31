@@ -35,9 +35,17 @@ function copyLicense() {
 
 /** @type {import('esbuild').BuildOptions} */
 const options = {
-  entryPoints: ['src/extension.ts'],
+  entryPoints: {
+    extension: 'src/extension.ts',
+    // Copied out of the extension and run on its own by AI tools.
+    sandbox: 'src/ai/sandbox.ts',
+    // Run by VS Code after the extension is gone.
+    uninstall: 'src/ai/uninstall.ts',
+  },
   bundle: true,
-  outfile: 'dist/extension.js',
+  // Read by src/ai/launcher.ts, so an older editor never replaces a newer `sandbox` command.
+  banner: { js: `/* sfcc-sandbox-switcher ${require('./package.json').version} */` },
+  outdir: 'dist',
   format: 'cjs',
   platform: 'node',
   // VS Code 1.75 ships Node 16, which is also the team's baseline.

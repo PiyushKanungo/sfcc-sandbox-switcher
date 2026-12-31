@@ -423,6 +423,56 @@ describe('a WebDAV key', () => {
   });
 });
 
+describe('a password or key that is only in dw.json', () => {
+  const QA = { [password('abcd-002')]: 'qa-pw' };
+  const switchTo = async (label: string): Promise<void> => {
+    responses.quickPickAccept.push((items: Item[]) => items.find((item) => item.label.endsWith(label)));
+    await run('switch');
+  };
+  const question = (): string[] => shown.warnings.filter((text) => text.startsWith('Which'));
+
+  it('is saved before a switch writes over it, and comes back', async () => {
+    start(QA);
+    await switchTo('qa');
+    expect(dwJson()).toContain('"password": "qa-pw"');
+    expect(secrets.secrets.get(password('abcd-001'))).toBe('old');
+    expect(question()).toEqual([]);
+
+    await switchTo('dev');
+    expect(dwJson()).toContain('"password": "old"');
+  });
+
+  it('is not saved when the switch is called off', async () => {
+    start();
+    responses.quickPick.push(undefined);
+    await switchTo('qa');
+    expect(dwJson()).toContain(host('abcd-001'));
+    expect(secrets.secrets.size).toBe(0);
+  });
+
+  it('is chosen by the developer when something else is saved', async () => {
+    start({ ...QA, [password('abcd-001')]: 'other' });
+    responses.warningMessage.push(undefined);
+    await switchTo('qa');
+    expect(dwJson()).toContain('"password": "old"');
+
+    responses.warningMessage.push('The one in dw.json');
+    await switchTo('qa');
+    expect(question()).toHaveLength(2);
+    expect(question().join()).not.toContain('other');
+    expect(secrets.secrets.get(password('abcd-001'))).toBe('old');
+    expect(dwJson()).toContain('"password": "qa-pw"');
+  });
+
+  it('replaces a saved key as a key, since that is what the sandbox accepts', async () => {
+    start({ ...QA, [key('abcd-001')]: storedKey('expired') });
+    responses.warningMessage.push('The one in dw.json');
+    await switchTo('qa');
+    expect(keyIn('abcd-001')).toBe('old');
+    expect(secrets.secrets.has(password('abcd-001'))).toBe(false);
+  });
+});
+
 describe('the first switch to a sandbox', () => {
   const switchToQa = async (): Promise<void> => {
     responses.quickPickAccept.push((items: Item[]) => items.find((item) => item.label === 'qa'));
@@ -431,6 +481,7 @@ describe('the first switch to a sandbox', () => {
 
   it('offers the password already saved for the same person', async () => {
     start({ [password('abcd-001')]: 'pw' });
+    responses.warningMessage.push('The saved one');
     choose('Use my saved password');
     await switchToQa();
     expect(secrets.secrets.get(password('abcd-002'))).toBe('pw');
