@@ -236,6 +236,12 @@ So a switch runs Prophet's own `disable.upload` command before writing, and offe
 `enable.upload` afterwards. Starting too soon starts on the old sandbox, so the address Prophet
 reports is checked, and uploads are stopped again if it is wrong.
 
+The address shows nothing when only the code version or sign-in changed. Prophet's own line for the
+version always reads `undefined`, so the start waits 12 seconds after such a change: 2.5 was too
+short on a real project. Once connected, Prophet names the active code version, and warns when it
+uploads to a different one. That is compared too. A stale password cannot be told apart from a
+wrong one.
+
 ### Only the shallowest dw.json is used
 
 Prophet globs `**/dw.{js,json}`, sorts matches by path depth and takes the shallowest

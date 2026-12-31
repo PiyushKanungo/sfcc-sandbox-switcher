@@ -607,6 +607,12 @@ export const prophet = {
   uploading: undefined as string | undefined,
   staleStarts: 0,
   stale: '',
+  /** The code version uploads go to, which it names once connected. Silent when undefined. */
+  version: undefined as (() => string) | undefined,
+  /** The version that is active on the sandbox. */
+  activeVersion: 'v1',
+  refuses: false,
+  startedAt: [] as number[],
   /** Reads the address in `dw.json`; set by the test. */
   address: (): string => '',
   /** What `dw.json` said each time uploads were stopped. */
@@ -627,7 +633,23 @@ export const prophet = {
     }
     this.uploading = this.staleStarts > 0 ? this.stale : this.address();
     this.staleStarts -= 1;
-    this.messages.push('Starting...', `dw.json hostname: '${this.uploading}'`);
+    this.startedAt.push(Date.now());
+    this.messages.push(
+      'Starting...',
+      `dw.json hostname: '${this.uploading}'`,
+      "dw.json version: 'undefined'",
+    );
+    if (this.refuses) {
+      this.messages.push('Unable validate connection!');
+    } else if (this.version !== undefined) {
+      const version = this.version();
+      if (version !== this.activeVersion) {
+        this.messages.push(
+          `\nWarn: Current code version is "${this.activeVersion}" while uploading is processed into "${version}"\n`,
+        );
+      }
+      this.messages.push(`Current active version is: '${this.activeVersion}'`);
+    }
   },
 
   reset(): void {
@@ -636,6 +658,10 @@ export const prophet = {
     this.failsToStop = false;
     this.uploading = undefined;
     this.staleStarts = 0;
+    this.version = undefined;
+    this.activeVersion = 'v1';
+    this.refuses = false;
+    this.startedAt.length = 0;
     this.messages.length = 0;
     this.stoppedWhile.length = 0;
   },

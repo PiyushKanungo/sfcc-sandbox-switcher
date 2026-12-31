@@ -66,6 +66,13 @@ function activateExtension(): { secrets: TestSecretStorage; subscriptions: unkno
   return { secrets, subscriptions };
 }
 
+/** The first switch asks what dw.json signs in with, when that is saved nowhere. */
+const sayItIsAPassword = (): void => {
+  responses.quickPick.push((items: Array<{ label: string }>) =>
+    items.find((item) => item.label.includes('Business Manager password')),
+  );
+};
+
 beforeEach(() => {
   resetMock();
   registeredCommands.clear();
@@ -246,6 +253,7 @@ describe('switching', () => {
   it('writes the new target and preserves every other key', async () => {
     const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
     const { secrets } = activateExtension();
+    sayItIsAPassword();
     secrets.secrets.set(
       'dw-json-manager:first.last@example.com@efgh-002.dx.commercecloud.salesforce.com',
       'stored-password',
@@ -280,6 +288,7 @@ describe('switching', () => {
     ];
     const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes: sandboxesWithoutCodeVersion });
     const { secrets } = activateExtension();
+    sayItIsAPassword();
     secrets.secrets.set(
       'dw-json-manager:first.last@example.com@efgh-002.dx.commercecloud.salesforce.com',
       'stored',
@@ -335,6 +344,7 @@ describe('switching', () => {
   it('R7 — prompts once for an unknown password and stores it in the keychain', async () => {
     const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
     const { secrets } = activateExtension();
+    sayItIsAPassword();
 
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>
       items.find((item) => item.label.includes('Shared integration')),
@@ -360,6 +370,7 @@ describe('switching', () => {
   it('R4 — expands a bare sandbox id typed as free text', async () => {
     const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
     const { secrets } = activateExtension();
+    sayItIsAPassword();
     secrets.secrets.set(
       'dw-json-manager:first.last@example.com@wxyz-009.dx.commercecloud.salesforce.com',
       'stored-for-adhoc',
@@ -383,6 +394,7 @@ describe('switching', () => {
   it('R4 — accepts a pasted Business Manager URL', async () => {
     const dir = makeWorkspace({ dwJson: DW_JSON, sandboxes });
     const { secrets } = activateExtension();
+    sayItIsAPassword();
     secrets.secrets.set(
       'dw-json-manager:first.last@example.com@wxyz-009.dx.commercecloud.salesforce.com',
       'stored',
@@ -783,6 +795,7 @@ describe('an address typed by hand', () => {
       sandboxes: [{ id: 'dev', hostname: 'abcd-001.dx.commercecloud.salesforce.com' }],
     });
     activateExtension();
+    sayItIsAPassword();
 
     responses.quickPickTyped.push('wxyz-009');
     responses.quickPickAccept.push((items: Array<{ label: string }>) =>

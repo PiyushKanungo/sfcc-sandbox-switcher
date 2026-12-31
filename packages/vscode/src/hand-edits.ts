@@ -11,6 +11,7 @@
 
 import {
   credentialAccount,
+  preparePasswordUpdate,
   readConfigEntries,
   readTopLevel,
   sandboxLabel,
@@ -24,11 +25,19 @@ import { listFileFor } from './list-files';
 import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import { type Session, readSession } from './session';
-import { type Ready, forgetKey, saveKey, signInFor } from './sign-ins';
+import { askPasswordOrKey } from './sign-in-actions';
+import { type Ready, signInFor } from './sign-ins';
 import { switchTo } from './switch';
 import { type Detail, isTemporary, markTemporary, unmarkTemporary } from './temporary';
 
 type Details = Partial<Record<Detail, string>>;
+
+/** Something that was only in the file, and where it belongs. */
+interface FoundSignIn {
+  account: string;
+  username: string;
+  value: string;
+}
 
 const NAMES: Record<Detail, string> = {
   hostname: 'address',
@@ -170,13 +179,10 @@ export class HandEdits {
     }
     if (now.username !== undefined && changed.includes('password')) {
       const account = credentialAccount(now.username, sandbox.hostname);
-      // Either one: somebody going back to their password has not changed anything to save.
-      const stored = [
-        (await signInFor(this.secrets, account))?.value,
-        await this.secrets.get(account),
-      ];
-      if (stored.includes(now.password)) {
-        saved.password = now.password ?? '';
+      // Only the one in use: a sandbox with a key refuses the password, saved or not.
+      const used = await signInFor(this.secrets, account);
+      if (used !== undefined) {
+        saved.password = used.value;
       }
     }
     return changed.filter((detail) => now[detail] !== saved[detail]);
@@ -186,6 +192,10 @@ export class HandEdits {
     const { active } = session;
     const name =
       active === undefined ? shortenHostname(session.hostname as string) : sandboxLabel(active);
+    if (unsaved.join() === 'password' && (await this.isPasswordBesideKey(session))) {
+      await this.offerKey(name, before, session);
+      return;
+    }
     const inList = unsaved.filter((detail) => detail !== 'password');
     const choice = await vscode.window.showInformationMessage(
       active === undefined
@@ -212,6 +222,54 @@ export class HandEdits {
     if (await this.save(unsaved, name, now)) {
       unmarkTemporary(now, unsaved);
       vscode.window.setStatusBarMessage(`$(check) Saved for ${name}`, 4000);
+    }
+    this.refresh();
+  }
+
+  /** The saved password was typed in for a sandbox that signs in with a key. */
+  private async isPasswordBesideKey(session: Ready): Promise<boolean> {
+    const { hostname, username, password } = detailsOf(session);
+    if (hostname === undefined || username === undefined || password === undefined) {
+      return false;
+    }
+    const account = credentialAccount(username, hostname);
+    const used = await signInFor(this.secrets, account);
+    return (
+      used?.kind === 'key' &&
+      used.value !== password &&
+      (await this.secrets.get(account)) === password
+    );
+  }
+
+  /** There is nothing to save, but uploads are about to fail. */
+  private async offerKey(name: string, before: Details, session: Ready): Promise<void> {
+    const back = 'Put the key back';
+    const choice = await vscode.window.showWarningMessage(
+      `dw.json now has your password for ${name}, which uses a WebDAV key. A sandbox with a key ` +
+        'does not accept the password for uploads.',
+      back,
+      'Use temporarily',
+    );
+    const now = choice === undefined ? undefined : this.stillOn(session, name);
+    if (now === undefined) {
+      return;
+    }
+    if (choice !== back) {
+      markTemporary(now, ['password'], before.username);
+      return;
+    }
+    const { hostname, username } = detailsOf(now);
+    const key =
+      hostname === undefined || username === undefined
+        ? undefined
+        : await signInFor(this.secrets, credentialAccount(username, hostname));
+    if (hostname === undefined || username === undefined || key === undefined) {
+      return;
+    }
+    const prepared = preparePasswordUpdate(now.file, { hostname, username }, key.value);
+    if (prepared.changed) {
+      await this.uploads().during(prepared.write, readSession);
+      vscode.window.setStatusBarMessage(`$(check) dw.json has the key for ${name} again`, 4000);
     }
     this.refresh();
   }
@@ -245,7 +303,7 @@ export class HandEdits {
     }
     // Until they switch, the file mixes two sandboxes. What it signs in with belongs to the
     // previous one, and must neither be lost nor be saved for this one.
-    await this.keepPrevious(previous);
+    const kept = await this.keepPrevious(previous);
     markTemporary(session, unsaved, previous.username);
 
     const name = sandboxLabel(sandbox);
@@ -256,6 +314,9 @@ export class HandEdits {
       `Switch to ${name}`,
       'Use temporarily',
     );
+    if (choice !== undefined && kept !== undefined) {
+      await this.fileProperly(kept, previous);
+    }
     if (choice === undefined || choice === 'Use temporarily') {
       return;
     }
@@ -275,9 +336,14 @@ export class HandEdits {
     this.refresh();
   }
 
-  /** Keep what only the file knew about the previous sandbox, as a switch would have. */
-  private async keepPrevious(previous: Ready): Promise<void> {
+  /**
+   * Keep what only the file knew about the previous sandbox, as a switch would have.
+   *
+   * @returns what was saved as a password without knowing whether it is one.
+   */
+  private async keepPrevious(previous: Ready): Promise<FoundSignIn | undefined> {
     const { hostname, username, password } = detailsOf(previous);
+    let kept: FoundSignIn | undefined;
     if (
       hostname !== undefined &&
       username !== undefined &&
@@ -287,9 +353,31 @@ export class HandEdits {
       const account = credentialAccount(username, hostname);
       if ((await signInFor(this.secrets, account)) === undefined) {
         await this.secrets.set(account, password);
+        kept = { account, username, value: password };
       }
     }
     keepCodeVersion(previous);
+    return kept;
+  }
+
+  /** Ask what was saved, now that the person is here. Without an answer it stays a password. */
+  private async fileProperly(kept: FoundSignIn, previous: Ready): Promise<void> {
+    const name =
+      previous.active === undefined
+        ? shortenHostname(previous.hostname as string)
+        : sandboxLabel(previous.active);
+    const save = await askPasswordOrKey(
+      `dw.json signed in to ${name} with something not saved yet. What was it?`,
+      this.secrets,
+      kept,
+    );
+    if (save === undefined) {
+      return;
+    }
+    await save();
+    if ((await signInFor(this.secrets, kept.account))?.kind === 'key') {
+      await this.secrets.delete(kept.account);
+    }
   }
 
   /** @returns false when the person backed out, in which case nothing has been saved. */
@@ -324,7 +412,6 @@ export class HandEdits {
     return true;
   }
 
-  /** A password and a key are kept apart, and nothing about the value tells which it is. */
   private async askWhatItIs(
     name: string,
     now: Details,
@@ -336,25 +423,11 @@ export class HandEdits {
     }
     const account = credentialAccount(username, session.hostname as string);
     const hasKey = (await signInFor(this.secrets, account))?.kind === 'key';
-    const picked = await vscode.window.showQuickPick(
-      [
-        {
-          label: '$(account) My Business Manager password',
-          detail: hasKey ? `Replaces the WebDAV key saved for ${name}` : username,
-          save: async () => {
-            await this.secrets.set(account, value);
-            // It would otherwise be used instead of the password.
-            await forgetKey(this.secrets, account);
-          },
-        },
-        {
-          label: '$(key) A WebDAV key',
-          detail: 'Made in Business Manager for this sandbox',
-          save: () => saveKey(this.secrets, account, { value, savedAt: new Date() }),
-        },
-      ],
-      { title: `What did you put in dw.json for ${name}?` },
+    return askPasswordOrKey(
+      `What did you put in dw.json for ${name}?`,
+      this.secrets,
+      { account, username, value },
+      hasKey,
     );
-    return picked?.save;
   }
 }
