@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4
+
+**You can sponsor the project.** The extension page has a Sponsor link to GitHub Sponsors. The
+extension is still free, and nothing about how it works has changed.
+
 ## 0.8.3
 
 **You can see when saves start to count.** When Prophet's uploads start, it first uploads every

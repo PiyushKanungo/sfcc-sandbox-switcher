@@ -2,7 +2,7 @@
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
   "description": "See which SFCC sandbox you are pointed at, switch without editing dw.json, by hand or from your AI tool, and keep passwords and keys in one place.",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "license": "MIT",
   "publisher": "piyushkanungo",
   "repository": {
