@@ -58,6 +58,8 @@ export async function saveActiveSandbox(
   }
   const name = written?.name;
   const username = written?.username ?? session.username;
+  const codeVersion =
+    hostname === session.hostname ? session.codeVersion : written?.codeVersion;
 
   const id = await vscode.window.showInputBox({
     title: `Save ${shortenHostname(hostname)} — short name  ·  step 1 of 2`,
@@ -86,6 +88,10 @@ export async function saveActiveSandbox(
       id,
       hostname,
       ...(username === undefined || isShared(destination.file, session) ? {} : { username }),
+      // It would otherwise be lost at the next switch. Not put in front of a whole team unasked.
+      ...(codeVersion === undefined || isShared(destination.file, session)
+        ? {}
+        : { codeVersion }),
       ...(written?.webdavHostname === undefined
         ? {}
         : { webdavHostname: written.webdavHostname }),
@@ -187,15 +193,13 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
     username = entered;
   }
 
-  // Deliberately not pre-filled. The code version is the developer's call, not a property of
-  // which sandbox you are pointed at, and silently changing it on a switch would be the same
-  // class of surprise this tool exists to prevent. Left blank, dw.json's code-version is never
-  // touched; set it only for an instance that genuinely needs a different one.
+  // Not pre-filled, and not required yet: somebody adding several sandboxes may not know them
+  // all. One left blank is asked for on the first switch, when it starts to matter.
   const codeVersion = await vscode.window.showInputBox({
     title: stepTitle('code version (optional)'),
     prompt:
-      'Leave blank to keep whatever code version dw.json already has. ' +
-      'Set one only if this sandbox needs a different code version.',
+      'The version your code is uploaded to on this sandbox. ' +
+      'Leave blank to be asked on the first switch.',
     placeHolder: 'version1',
   });
   if (codeVersion === undefined) {

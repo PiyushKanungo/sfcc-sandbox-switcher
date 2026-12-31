@@ -346,9 +346,9 @@ Settled since:
   remains unbuilt.
 - **Multi-root workspaces.** One status bar item, following the active editor's workspace
   folder.
-- **Code version on switch.** Settled the other way from the draft's assumption: a switch
-  leaves `code-version` alone unless the sandbox entry declares one. Which version you deploy
-  into is your decision, not a property of the instance you are pointed at.
+- **Code version on switch.** Every sandbox has its own. One without is asked for it on the first
+  switch (0.8.1). Leaving `code-version` alone, as before, meant uploading to the version of
+  whichever sandbox came before it.
 
 ---
 

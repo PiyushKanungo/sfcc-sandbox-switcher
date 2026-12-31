@@ -65,8 +65,14 @@ export class ProphetUploads {
     return this.waiting;
   }
 
-  /** @param settleMs shortened by tests, which have no Prophet to wait for. */
-  constructor(private readonly settleMs = SETTLE_MS) {}
+  /**
+   * @param settleMs shortened by tests, which have no Prophet to wait for.
+   * @param written told about every write made here, which is what sets it apart from a hand edit.
+   */
+  constructor(
+    private readonly settleMs = SETTLE_MS,
+    private readonly written?: (session: Session) => void,
+  ) {}
 
   /**
    * Write `dw.json` with uploads stopped, then offer to start them on the new target.
@@ -82,6 +88,7 @@ export class ProphetUploads {
       // Also after a failed write: uploads are stopped either way, and saying nothing would
       // leave the developer believing they still run.
       const session = read();
+      this.written?.(session);
       if (session.kind === 'ready') {
         this.seen.set(session.file, signature(session));
         this.announce(outcome, session);

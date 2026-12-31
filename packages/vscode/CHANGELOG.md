@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.1
+
+**Editing the sandbox you are on updates `dw.json` straight away.** A new code version, address,
+username or upload address used to wait until you switched away and back. Prophet uploads are stopped
+first, as in a switch. Editing any other sandbox still leaves `dw.json` alone.
+
+**Every sandbox keeps its own code version.** One saved without a version used to run on whatever the
+previous sandbox left in `dw.json`. Now you are asked for it the first time you switch there. An AI
+tool cannot answer that, so the first switch to such a sandbox is yours.
+
+**Changes made in `dw.json` by hand can be saved.** Change a code version, username, password, upload
+address or address in the file and you are asked: save it for this sandbox, or use it temporarily
+until you switch. For a password you say whether it is your Business Manager password or a WebDAV
+key, and it goes to your keychain. Type the address of a saved sandbox and you are offered a switch
+to it with its saved details.
+
+**Menus close when you click outside them.** Some stayed until you pressed Escape. Boxes you type or
+paste into still stay open, so you can fetch a key from Business Manager.
+
 ## 0.8.0
 
 Your AI tools can switch sandboxes for you, and every tool that reads `dw.json` ends a switch on the

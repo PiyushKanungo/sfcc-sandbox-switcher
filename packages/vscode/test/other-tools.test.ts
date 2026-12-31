@@ -417,3 +417,133 @@ describe('importing from dw.json', () => {
     expect(personal()[0]).toMatchObject({ id: 'dev-2', label: 'dev' });
   });
 });
+
+describe('editing the sandbox in use', () => {
+  /** Change one field of a saved sandbox through the Edit command. */
+  async function edit(id: string, field: string, ...values: Array<string | undefined>): Promise<void> {
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label.startsWith(id)),
+    );
+    responses.quickPick.push((items: Array<{ label: string }>) =>
+      items.find((item) => item.label === field),
+    );
+    responses.inputBox.push(...values);
+    await run('editSandbox');
+  }
+
+  it('puts a new code version in dw.json straight away, with uploads stopped first', async () => {
+    workspace(PLAIN, LIST);
+    prophet.installed = true;
+    prophet.uploading = DEV;
+    prophet.messages.push('Watching files');
+    start(KEYS);
+    await edit('dev', 'Code version', 'v2');
+
+    expect(read()).toEqual({ ...PLAIN, 'code-version': 'v2' });
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.informationActions).toContainEqual(['Start uploading to dev']);
+  });
+
+  it('leaves dw.json alone when another sandbox is edited', async () => {
+    workspace(PLAIN, LIST);
+    const before = fs.readFileSync(dwJson(), 'utf8');
+    start(KEYS);
+    await edit('uat', 'Code version', 'v2');
+    await edit('uat', 'Address', 'abcd-009');
+
+    expect(fs.readFileSync(dwJson(), 'utf8')).toBe(before);
+  });
+
+  it('writes only what was edited, and nothing when it is cleared or is just a name', async () => {
+    // v1 was set by hand; the list says v5. Renaming the sandbox must not bring v5 back.
+    workspace(PLAIN, [{ ...LIST[0], codeVersion: 'v5' }]);
+    const before = fs.readFileSync(dwJson(), 'utf8');
+    start(KEYS);
+    await edit('dev', 'Label', 'dev box');
+    await edit('dev', 'Code version', '');
+
+    expect(fs.readFileSync(dwJson(), 'utf8')).toBe(before);
+  });
+
+  it('adds and takes out an upload address', async () => {
+    workspace(PLAIN, LIST);
+    start(KEYS);
+    await edit('dev', 'Upload address', 'cert.example.com');
+    expect(read()['webdav-hostname'] ?? read()['webdavHostname']).toBe('cert.example.com');
+
+    await edit('dev', 'Upload address', '');
+    expect(read()).toEqual(PLAIN);
+  });
+
+  it('keeps the entry in configs the same as the top level', async () => {
+    const entry = { name: 'dev', ...PLAIN, active: true };
+    workspace({ ...PLAIN, configs: [entry, { name: 'uat', hostname: UAT }] }, LIST);
+    start(KEYS);
+    await edit('dev', 'Code version', 'v2');
+
+    const configs = read()['configs'] as Array<Record<string, unknown>>;
+    expect(read()['code-version']).toBe('v2');
+    expect(configs[0]).toEqual({ ...entry, 'code-version': 'v2' });
+    expect(configs[1]).toEqual({ name: 'uat', hostname: UAT });
+  });
+
+  it('signs in with the password of a new username', async () => {
+    workspace(PLAIN, LIST);
+    const secrets = start({ ...KEYS, [`other@${DEV}`]: 'other-pw' });
+    await edit('dev', 'Username', 'other');
+
+    expect(read()).toEqual({ ...PLAIN, username: 'other', password: 'other-pw' });
+    expect(secrets.secrets.get(`dw-json-manager:user@${DEV}`)).toBe('dev-pw');
+  });
+
+  it('follows a corrected address', async () => {
+    workspace(PLAIN, LIST);
+    start({ ...KEYS, [`user@${host('abcd-009')}`]: 'nine-pw' });
+    await edit('dev', 'Address', 'abcd-009');
+
+    expect(read()).toEqual({ ...PLAIN, hostname: host('abcd-009'), password: 'nine-pw' });
+  });
+
+  it('says dw.json is unchanged when the new password is not given', async () => {
+    workspace(PLAIN, LIST);
+    const before = fs.readFileSync(dwJson(), 'utf8');
+    start(KEYS);
+    await edit('dev', 'Username', 'other', undefined);
+
+    expect(fs.readFileSync(dwJson(), 'utf8')).toBe(before);
+    expect(shown.warnings.join(' ')).toContain('dw.json still has the old details');
+  });
+
+  it('does not ask about a protected sandbox you are already on, but does for a new address', async () => {
+    const list = [{ ...LIST[0], protected: true }];
+    workspace(PLAIN, list);
+    start({ ...KEYS, [`other@${DEV}`]: 'other-pw', [`other@${UAT}`]: 'uat-pw' });
+    await edit('dev', 'Code version', 'v2');
+    await edit('dev', 'Username', 'other');
+    expect(shown.warnings).toEqual([]);
+    expect(read()).toMatchObject({ username: 'other', 'code-version': 'v2' });
+
+    responses.warningMessage.push(undefined);
+    await edit('dev', 'Address', 'abcd-002');
+    expect(shown.warnings.join(' ')).toContain('Switch to the protected sandbox');
+    expect(read()['hostname']).toBe(DEV);
+  });
+
+  it('keeps the edit and says so when dw.json cannot be written', async () => {
+    workspace(PLAIN, LIST);
+    start(KEYS);
+    fs.chmodSync(dwJson(), 0o444);
+    try {
+      await edit('dev', 'Code version', 'v2');
+    } finally {
+      fs.chmodSync(dwJson(), 0o644);
+    }
+    if (read()['code-version'] === 'v1') {
+      expect(shown.errors.join(' ')).toContain('is updated in your list, but dw.json could not be');
+    }
+    const list = JSON.parse(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')) as {
+      sandboxes: Array<Record<string, unknown>>;
+    };
+    expect(list.sandboxes[0]?.['codeVersion']).toBe('v2');
+  });
+});

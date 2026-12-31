@@ -112,7 +112,6 @@ export async function importSandboxes(
       title: 'Add sandboxes from dw.json to your personal list',
       placeHolder: 'Passwords are kept in your operating system keychain, not in the list',
       canPickMany: true,
-      ignoreFocusOut: true,
     },
   );
   if (picked === undefined || picked.length === 0) {
