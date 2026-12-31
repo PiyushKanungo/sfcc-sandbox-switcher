@@ -75,6 +75,11 @@ report a problem or suggest a feature, [open an
 issue](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/issues). Do not include passwords, keys or
 real sandbox addresses.
 
+## Support this project
+
+The extension is free. If it saves you time, you can [sponsor its
+development](https://github.com/sponsors/PiyushKanungo) on GitHub.
+
 ## License
 
 Licensed under the [MIT License](LICENSE).
