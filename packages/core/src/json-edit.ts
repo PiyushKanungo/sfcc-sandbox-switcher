@@ -13,7 +13,13 @@
  * people's files.
  */
 
-import { findNodeAtLocation, parseTree, type Node } from 'jsonc-parser';
+import {
+  SyntaxKind,
+  createScanner,
+  findNodeAtLocation,
+  parseTree,
+  type Node,
+} from 'jsonc-parser';
 
 /**
  * A value on one line, spaced the way a hand-written one is.
@@ -169,4 +175,100 @@ export function setProperty(
         .join(options.eol + indentOfLine(text, existing.offset));
 
   return `${text.slice(0, existing.offset)}${rendered}${text.slice(end)}`;
+}
+
+/** Find a property node among its siblings. */
+function propertyAt(
+  text: string,
+  path: ReadonlyArray<string | number>,
+  key: string,
+): { siblings: Node[]; index: number } | undefined {
+  const root = parseTree(text);
+  const parent =
+    root === undefined
+      ? undefined
+      : path.length === 0
+        ? root
+        : findNodeAtLocation(root, [...path]);
+  const siblings = parent?.type === 'object' ? (parent.children ?? []) : [];
+  const index = siblings.findIndex((node) => node.children?.[0]?.value === key);
+  return index === -1 ? undefined : { siblings, index };
+}
+
+/** Offset of the comma following `from`, stepping over comments rather than into them. */
+function commaAfter(text: string, from: number): number | undefined {
+  const scanner = createScanner(text, true);
+  scanner.setPosition(from);
+  return scanner.scan() === SyntaxKind.CommaToken ? scanner.getTokenOffset() : undefined;
+}
+
+/**
+ * Remove a property and the comma that went with it, leaving every other byte alone.
+ *
+ * `modify()` can delete, but takes any comment between the property and its neighbour along
+ * with it. A comment somebody wrote is not ours to throw away.
+ */
+export function removeProperty(
+  text: string,
+  path: ReadonlyArray<string | number>,
+  key: string,
+): string {
+  const found = propertyAt(text, path, key);
+  if (found === undefined) {
+    return text;
+  }
+  const { siblings, index } = found;
+  const node = siblings[index] as Node;
+  let start = node.offset;
+  let end = node.offset + node.length;
+
+  // The comma after it, or for the last property the one in front.
+  const own = commaAfter(text, end);
+  const previous = own === undefined ? siblings[index - 1] : undefined;
+  const comma =
+    own ??
+    (previous === undefined ? undefined : commaAfter(text, previous.offset + previous.length));
+  let rest = text;
+  if (comma !== undefined) {
+    rest = text.slice(0, comma) + text.slice(comma + 1);
+    if (comma < start) {
+      start -= 1;
+      end -= 1;
+    }
+  }
+
+  // Take the whole line when nothing else is on it, otherwise just the gap that is left.
+  const lineStart = rest.lastIndexOf('\n', start - 1) + 1;
+  const newline = rest.indexOf('\n', end);
+  if (
+    newline !== -1 &&
+    rest.slice(lineStart, start).trim() === '' &&
+    rest.slice(end, newline).trim() === ''
+  ) {
+    return rest.slice(0, lineStart) + rest.slice(newline + 1);
+  }
+  if (own === undefined) {
+    while (/[ \t]/.test(rest[start - 1] ?? '')) {
+      start -= 1;
+    }
+  } else {
+    while (/[ \t]/.test(rest[end] ?? '')) {
+      end += 1;
+    }
+  }
+  return rest.slice(0, start) + rest.slice(end);
+}
+
+/** Rename a property in place, keeping its position and value. */
+export function renameProperty(
+  text: string,
+  path: ReadonlyArray<string | number>,
+  from: string,
+  to: string,
+): string {
+  const found = propertyAt(text, path, from);
+  const name = found?.siblings[found.index]?.children?.[0];
+  return name === undefined
+    ? text
+    : text.slice(0, name.offset) + JSON.stringify(to) + text.slice(name.offset + name.length);
 }

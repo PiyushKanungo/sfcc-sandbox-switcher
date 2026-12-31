@@ -61,8 +61,11 @@ The established SFCC extensions all *consume* `dw.json` and none of them manage 
 | SFCC Metadata Explorer | Requires it for the connection to read system objects | None |
 | sfccdevops / sfcc-vscode-extension | Reads it, and adds its own `sitecode` key | Must preserve its key |
 
-No extension in the ecosystem stores multiple sandboxes or switches between them. The
-gap is genuine and the addressable audience is every SFCC developer, not just one team.
+Salesforce's own B2C tools (CLI, MCP server and VS Code extension) can also hold several
+sandboxes, in a `configs` list inside `dw.json`, with their passwords in plain text. Prophet
+does not read that list. What nothing else does is move every tool at once, keep the passwords in
+the keychain, and warn before a shared sandbox. How each tool reads the file is recorded in
+[dw-json-formats-spec.md](dw-json-formats-spec.md).
 
 ---
 
@@ -170,7 +173,10 @@ Project entries win on id collision.
 
 ### Credentials — never in a file
 
-- **VS Code:** the built-in `SecretStorage` API.
+- **VS Code:** the built-in `SecretStorage` API. A password is filed under `username@hostname`
+  and a WebDAV access key separately, under `webdav-key:username@hostname`, with the date it was
+  saved. When both exist the key is used, because a sandbox with a key refuses the password for
+  WebDAV. Keeping them apart is what stops a password change overwriting a key.
 - **CLI, macOS:** `security add-generic-password` / `find-generic-password`.
 - **CLI, Windows:** DPAPI via PowerShell `ConvertFrom/To-SecureString`, which encrypts per
   user and machine.
@@ -218,11 +224,17 @@ A `DW_JSON_MANAGER_HOME` environment variable overrides the configuration direct
 machines where the home directory is redirected, slow or read-only. Missing and unreadable
 configuration is always treated as an empty list, never an error dialog.
 
-### Prophet reloads on file change — no restart needed
+### Prophet's uploader does not follow a file change
 
 Prophet registers a `FileSystemWatcher` on `**/dw.{json,js}` and re-reads its
-configuration on change, debounced by roughly one second. Writing the file is therefore
-sufficient to repoint uploads; the extension needs no integration with Prophet at all.
+configuration on change, debounced by roughly one second. Its uploader is the exception: it
+captures the address and password when uploads start and keeps them until they start again. An
+earlier version of this section concluded that writing the file was enough. Uploads observed
+against two local servers showed that it is not.
+
+So a switch runs Prophet's own `disable.upload` command before writing, and offers
+`enable.upload` afterwards. Starting too soon starts on the old sandbox, so the address Prophet
+reports is checked, and uploads are stopped again if it is wrong.
 
 ### Only the shallowest dw.json is used
 
@@ -283,7 +295,7 @@ The build is done when each of these passes on a real project.
 |---|---|---|
 | **A1** | Switch sandbox, then inspect `dw.json` | Only the connection fields (`hostname`, `code-version`, and — when the target differs — `username`/`password`) change; a byte comparison of all other keys is identical |
 | **A2** | Add `cartridge` and `sitecode` keys, then switch | Both keys survive with original position and formatting |
-| **A3** | Switch while Prophet upload is enabled | Next save uploads to the new instance with no reload or restart |
+| **A3** | Switch while Prophet upload is enabled | A save never reaches the old instance; uploads resume on the new one from the button offered |
 | **A4** | Read the written file as bytes | First byte is `{`, not `0xEF` |
 | **A5** | Search the whole repository for the password | No match outside `dw.json` and the keychain |
 | **A6** | Fresh install with no configuration | Empty list, clear first-run prompt, no errors |

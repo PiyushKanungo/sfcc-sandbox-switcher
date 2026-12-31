@@ -16,6 +16,7 @@
 
 import { shortenHostname } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { describeMismatch } from './mismatch-warning';
 import type { Session } from './session';
 
 export class StatusBar {
@@ -152,14 +153,20 @@ export class StatusBar {
     const isProtected = session.active?.protected === true;
     const unknown = session.active === undefined;
 
+    const mismatch = describeMismatch(session);
+
     const icon = isProtected ? '$(shield)' : '$(server)';
     const version = session.codeVersion === undefined ? '' : ` · ${session.codeVersion}`;
     // No question mark when there is no list to be missing from: that state is "new", not
     // "suspicious", and accusing a first-time user of a hand edit is a poor first contact.
     const marker = unknown && session.sandboxes.length > 0 ? ' $(question)' : '';
 
-    this.item.text = `${icon} ${short}${version}${marker}`;
-    this.item.backgroundColor = isProtected
+    // Both, when the tools disagree: naming one would be wrong for whoever uses the other.
+    this.item.text =
+      mismatch === undefined
+        ? `${icon} ${short}${version}${marker}`
+        : `$(warning) ${mismatch.prophet} ≠ ${mismatch.salesforce}`;
+    this.item.backgroundColor = isProtected || mismatch !== undefined
       ? new vscode.ThemeColor('statusBarItem.warningBackground')
       : undefined;
 
@@ -173,6 +180,13 @@ export class StatusBar {
     lines.push(`Address: \`${session.hostname}\``);
     if (session.codeVersion !== undefined) {
       lines.push(`Code version: \`${session.codeVersion}\``);
+    }
+    if (mismatch !== undefined) {
+      lines.push(
+        '',
+        `$(warning) **Your tools disagree.** Prophet uses \`${mismatch.prophet}\`, and ` +
+          `Salesforce's tools use \`${mismatch.salesforce}\`. Choose a sandbox to put them all on it.`,
+      );
     }
     if (isProtected) {
       lines.push('', '$(shield) **Protected** — switching here asks for confirmation.');
@@ -207,6 +221,9 @@ export class StatusBar {
       label: [
         `Active SFCC sandbox ${short}`,
         session.codeVersion === undefined ? undefined : `code version ${session.codeVersion}`,
+        mismatch === undefined
+          ? undefined
+          : `but Salesforce's tools use ${mismatch.salesforce}`,
         isProtected ? 'protected' : undefined,
         unknown
           ? session.sandboxes.length === 0

@@ -19,3 +19,11 @@ const os = require('os');
 const path = require('path');
 
 process.env['DW_JSON_MANAGER_HOME'] = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-test-home-'));
+
+// Starting the extension looks for AI tools in the home directory and keeps their files up to
+// date, so point that somewhere empty as well.
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-test-profile-'));
+os.homedir = () => profile;
+for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) {
+  delete process.env[name];
+}

@@ -1,0 +1,419 @@
+/**
+ * Working beside the other tools that read `dw.json`.
+ *
+ * The failure these guard against is silent by nature: the status bar names the new sandbox
+ * while another tool is still on the old one. So they assert where a save would really go,
+ * using a stand-in for Prophet that keeps its old address the way the real one does.
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { activate } from '../src/extension';
+import { ProphetUploads } from '../src/prophet';
+import { readSession } from '../src/session';
+import {
+  TestSecretStorage,
+  executedCommands,
+  prophet,
+  registeredCommands,
+  resetMock,
+  responses,
+  setWorkspaceFolder,
+  shown,
+} from './vscode-mock';
+import * as mock from './vscode-mock';
+
+const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
+const DEV = host('abcd-001');
+const UAT = host('abcd-002');
+const QA = host('abcd-003');
+const CANARY = 'canary-secret-value';
+
+const directories: string[] = [];
+let dir = '';
+const dwJson = (): string => path.join(dir, 'dw.json');
+const read = (): Record<string, unknown> =>
+  JSON.parse(fs.readFileSync(dwJson(), 'utf8')) as Record<string, unknown>;
+const personal = (): Array<Record<string, unknown>> =>
+  (
+    JSON.parse(
+      fs.readFileSync(path.join(process.env['DW_JSON_MANAGER_HOME'] as string, 'sandboxes.json'), 'utf8'),
+    ) as { sandboxes: Array<Record<string, unknown>> }
+  ).sandboxes;
+
+function workspace(file: unknown, sandboxes: unknown[] = []): void {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dwjm-tools-'));
+  directories.push(dir);
+  process.env['DW_JSON_MANAGER_HOME'] = path.join(dir, 'home');
+  fs.writeFileSync(dwJson(), JSON.stringify(file, null, 2));
+  fs.writeFileSync(path.join(dir, 'sandboxes.json'), JSON.stringify({ sandboxes }, null, 2));
+  setWorkspaceFolder(dir);
+  prophet.address = () => (read()['hostname'] as string | undefined) ?? '';
+}
+
+function memento(): { get: (k: string) => unknown; update: (k: string, v: unknown) => Promise<void> } {
+  const values = new Map<string, unknown>();
+  return {
+    get: (key) => values.get(key),
+    update: async (key, value) => {
+      values.set(key, value);
+    },
+  };
+}
+
+function start(passwords: Record<string, string> = {}, workspaceState?: unknown): TestSecretStorage {
+  const secrets = new TestSecretStorage();
+  for (const [account, password] of Object.entries(passwords)) {
+    secrets.secrets.set(`dw-json-manager:${account}`, password);
+  }
+  activate({ secrets, subscriptions: [], workspaceState } as never);
+  return secrets;
+}
+
+const run = async (id: string): Promise<void> => {
+  await registeredCommands.get(`sfccSandboxSwitcher.${id}`)?.();
+};
+
+/** Let messages that are deliberately not awaited run to completion. */
+const settle = async (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function switchTo(label: string): Promise<void> {
+  responses.quickPickAccept.push((items: Array<{ label: string; sandbox?: unknown }>) =>
+    items.find((item) => item.sandbox !== undefined && item.label.includes(label)),
+  );
+  await run('switch');
+}
+
+const LIST = [
+  { id: 'dev', hostname: DEV, username: 'user' },
+  { id: 'uat', hostname: UAT, username: 'user' },
+  { id: 'prod-copy', hostname: QA, username: 'user', protected: true },
+];
+const KEYS = { [`user@${DEV}`]: 'dev-pw', [`user@${UAT}`]: 'uat-pw', [`user@${QA}`]: 'qa-pw' };
+const PLAIN = { hostname: DEV, username: 'user', password: 'dev-pw', 'code-version': 'v1' };
+
+beforeEach(() => {
+  resetMock();
+  registeredCommands.clear();
+});
+
+afterAll(() => {
+  delete process.env['DW_JSON_MANAGER_HOME'];
+  for (const directory of directories) {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe('Prophet uploads during a switch', () => {
+  beforeEach(() => {
+    workspace(PLAIN, LIST);
+    prophet.installed = true;
+    prophet.uploading = DEV;
+    prophet.messages.push('Watching files');
+  });
+
+  it('are stopped before dw.json changes, and not started without being asked', async () => {
+    start(KEYS);
+    await switchTo('uat');
+
+    expect(read()['hostname']).toBe(UAT);
+    expect(prophet.stoppedWhile).toEqual([DEV]);
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.information.join(' ')).toContain('Prophet uploads are stopped');
+    expect(shown.informationActions).toContainEqual(['Start uploading to uat']);
+    expect(executedCommands).not.toContain('extension.prophet.command.enable.upload');
+  });
+
+  it('say nothing when Prophet was not uploading', async () => {
+    prophet.uploading = undefined;
+    start(KEYS);
+    await switchTo('uat');
+    expect(shown.information).toEqual([]);
+  });
+
+  it('are left running when the sandbox already in use is chosen again', async () => {
+    start(KEYS);
+    await switchTo('dev');
+    expect(prophet.uploading).toBe(DEV);
+    expect(executedCommands).toEqual([]);
+  });
+
+  it('do not involve Prophet at all when it is not installed', async () => {
+    prophet.installed = false;
+    start(KEYS);
+    await switchTo('uat');
+    expect(executedCommands).toEqual([]);
+    expect(shown.information).toEqual([]);
+  });
+
+  it('admit it when an older Prophet cannot say whether it was uploading', async () => {
+    prophet.reports = false;
+    start(KEYS);
+    await switchTo('uat');
+    expect(shown.information.join(' ')).toContain('If Prophet was uploading');
+  });
+
+  it('say what to do when they cannot be stopped', async () => {
+    prophet.failsToStop = true;
+    start(KEYS);
+    await switchTo('uat');
+    expect(read()['hostname']).toBe(UAT);
+    expect(shown.warnings.join(' ')).toContain('Clean Project/Upload all');
+  });
+
+  it('are still offered after a second switch', async () => {
+    start(KEYS);
+    await switchTo('uat');
+    await switchTo('dev');
+    expect(shown.informationActions).toEqual([
+      ['Start uploading to uat'],
+      ['Start uploading to dev'],
+    ]);
+  });
+});
+
+describe('starting Prophet uploads again', () => {
+  const point = (hostname: string) => (): void =>
+    fs.writeFileSync(dwJson(), JSON.stringify({ ...PLAIN, hostname }));
+
+  beforeEach(() => {
+    workspace(PLAIN, LIST);
+    prophet.installed = true;
+    prophet.uploading = DEV;
+    prophet.stale = DEV;
+  });
+
+  it('goes to the new sandbox', async () => {
+    responses.informationMessage.push('Start uploading to uat');
+    await new ProphetUploads(0).during(point(UAT), readSession);
+    await settle();
+    expect(prophet.uploading).toBe(UAT);
+  });
+
+  it('corrects itself when Prophet had not read the new file yet', async () => {
+    prophet.staleStarts = 2;
+    responses.informationMessage.push('Start uploading to uat');
+    await new ProphetUploads(0).during(point(UAT), readSession);
+    await settle();
+    expect(prophet.uploading).toBe(UAT);
+  });
+
+  it('gives up stopped, not on the wrong sandbox, when Prophet never follows', async () => {
+    prophet.staleStarts = 99;
+    responses.informationMessage.push('Start uploading to uat');
+    await new ProphetUploads(0).during(point(UAT), readSession);
+    await settle();
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.warnings.join(' ')).toContain('still stopped');
+  });
+
+  it('refuses when dw.json has moved on since the button was shown', async () => {
+    responses.informationMessage.push('Start uploading to uat');
+    const uploads = new ProphetUploads(10);
+    await uploads.during(point(UAT), readSession);
+    point(DEV)();
+    await settle(60);
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.warnings.join(' ')).toContain('no longer points at uat');
+  });
+
+  it('confirms first for a protected sandbox', async () => {
+    responses.informationMessage.push('Start uploading to prod-copy');
+    await new ProphetUploads(0).during(point(QA), readSession);
+    await settle();
+    expect(shown.warnings.join(' ')).toContain('protected sandbox "prod-copy"');
+    expect(prophet.uploading).toBeUndefined();
+
+    prophet.uploading = QA;
+    responses.warningMessage.push('Upload');
+    responses.informationMessage.push('Start uploading to prod-copy');
+    await new ProphetUploads(0).during(point(QA), readSession);
+    await settle();
+    expect(prophet.uploading).toBe(QA);
+  });
+
+  it('stops uploads when something else changes dw.json', async () => {
+    const uploads = new ProphetUploads(0);
+    await uploads.notice(readSession());
+    expect(prophet.uploading).toBe(DEV);
+
+    point(UAT)();
+    await uploads.notice(readSession());
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.informationActions).toEqual([['Start uploading to uat']]);
+  });
+
+  it('are offered even when the write fails', async () => {
+    const failing = (): void => {
+      throw new Error('read-only');
+    };
+    await expect(new ProphetUploads(0).during(failing, readSession)).rejects.toThrow('read-only');
+    expect(shown.informationActions).toEqual([['Start uploading to dev']]);
+  });
+});
+
+describe('tools on different sandboxes', () => {
+  const SPLIT = { ...PLAIN, configs: [{ name: 'uat', active: true, hostname: UAT }] };
+
+  it('names both in the status bar and in one warning', async () => {
+    workspace(SPLIT, LIST);
+    start(KEYS);
+    expect(mock.lastStatusBarItem?.text).toBe('$(warning) abcd-001 ≠ abcd-002');
+    expect(shown.warnings.filter((text) => text.includes('different places'))).toHaveLength(1);
+    await run('showDiagnostics');
+    expect(shown.warnings.filter((text) => text.includes('different places'))).toHaveLength(1);
+    expect(shown.outputChannel.join('\n')).not.toContain('abcd-002');
+  });
+
+  it('is fixed by choosing either one, including the one already in use', async () => {
+    workspace(SPLIT, LIST);
+    start(KEYS);
+    await switchTo('dev');
+    expect(mock.lastStatusBarItem?.text).toBe('$(server) abcd-001 · v1');
+    expect((read()['configs'] as Array<Record<string, unknown>>)[0]?.['active']).toBe(false);
+  });
+
+  it('shows the sandbox in a file that only has configs, and switches it', async () => {
+    workspace(
+      {
+        configs: [
+          { name: 'dev', active: true, hostname: DEV, username: 'user', password: CANARY },
+          { name: 'uat', hostname: UAT, username: 'user', password: `${CANARY}-2` },
+        ],
+      },
+      LIST.map(({ id, hostname }) => ({ id, hostname })),
+    );
+    const secrets = start();
+    expect(mock.lastStatusBarItem?.text).toBe('$(server) abcd-001');
+
+    await switchTo('uat');
+    expect(read()).toMatchObject({ hostname: UAT, password: `${CANARY}-2` });
+    // Nothing was asked, because the file already had it, and nothing was copied elsewhere.
+    expect(shown.inputBoxTitles).toEqual([]);
+    expect(secrets.secrets.size).toBe(0);
+  });
+});
+
+describe('what a switch would lose', () => {
+  const NAMED = { ...PLAIN, name: 'my dev', 'webdav-hostname': 'cert.dev.example.com' };
+
+  it('is offered a place in the list first', async () => {
+    workspace(NAMED, [LIST[1]]);
+    start(KEYS);
+    responses.warningMessage.push('Save it first');
+    responses.inputBox.push('dev');
+    responses.quickPickAccept.push(
+      (items: Array<{ label: string }>) => items.find((item) => item.label.includes('uat')),
+      (items: Array<{ label: string }>) => items.find((item) => item.label.includes('Personal')),
+    );
+    await run('switch');
+
+    expect(read()['hostname']).toBe(UAT);
+    expect(read()).not.toHaveProperty('webdav-hostname');
+    expect(personal()[0]).toMatchObject({
+      hostname: DEV,
+      webdavHostname: 'cert.dev.example.com',
+    });
+  });
+
+  it('saves the sandbox being replaced, not the one another tool is on', async () => {
+    workspace(
+      { name: 'old', server: QA, configs: [{ name: 'dev', active: true, hostname: DEV }] },
+      [LIST[1]],
+    );
+    start(KEYS);
+    responses.warningMessage.push('Save it first');
+    responses.quickPickAccept.push(
+      (items: Array<{ label: string }>) => items.find((item) => item.label.includes('uat')),
+      (items: Array<{ label: string }>) => items.find((item) => item.label.includes('Personal')),
+    );
+    await run('switch');
+    expect(personal()).toMatchObject([{ id: 'old', hostname: QA }]);
+  });
+
+  it('stops the switch when dismissed', async () => {
+    workspace(NAMED, [LIST[1]]);
+    start(KEYS);
+    const before = fs.readFileSync(dwJson(), 'utf8');
+    await switchTo('uat');
+    expect(fs.readFileSync(dwJson(), 'utf8')).toBe(before);
+  });
+
+  it('comes back on the way back', async () => {
+    workspace(NAMED, LIST);
+    start(KEYS);
+    responses.warningMessage.push('Save and switch');
+    await switchTo('uat');
+    await switchTo('dev');
+    expect(read()['webdav-hostname']).toBe('cert.dev.example.com');
+  });
+});
+
+describe('importing from dw.json', () => {
+  const FILE = {
+    ...PLAIN,
+    configs: [
+      { name: 'dev', active: true, hostname: DEV, username: 'user', password: 'dev-pw' },
+      { name: 'uat', hostname: UAT, username: 'user', password: CANARY },
+      { name: 'Shared QA', hostname: QA, safety: { level: 'NO_DELETE' } },
+      { name: 'api only', 'client-id': 'x' },
+    ],
+  };
+
+  it('is offered once per project', () => {
+    workspace(FILE, [LIST[0]]);
+    const memory = memento();
+    start({}, memory);
+    start({}, memory);
+    expect(shown.information.filter((text) => text.includes('not in your list yet'))).toEqual([
+      'dw.json has 2 sandboxes that are not in your list yet.',
+    ]);
+  });
+
+  it('adds to the personal list, with passwords only in the keychain', async () => {
+    workspace(FILE, [LIST[0]]);
+    const secrets = start();
+    responses.quickPick.push((items: unknown[]) => items);
+    responses.informationMessage.push('Leave them');
+    await run('importSandboxes');
+
+    expect(personal()).toEqual([
+      { id: 'uat', hostname: UAT, username: 'user' },
+      { id: 'Shared-QA', hostname: QA, label: 'Shared QA', protected: true },
+    ]);
+    expect(secrets.secrets.get(`dw-json-manager:user@${UAT}`)).toBe(CANARY);
+    expect(fs.readFileSync(path.join(dir, 'sandboxes.json'), 'utf8')).not.toContain('uat');
+    expect(fs.readFileSync(dwJson(), 'utf8')).toContain(CANARY);
+    expect(JSON.stringify(shown)).not.toContain(CANARY);
+  });
+
+  it('removes plaintext copies only when asked, and never the one in use', async () => {
+    workspace(FILE);
+    start();
+    responses.quickPick.push((items: unknown[]) => items);
+    responses.informationMessage.push('Remove them');
+    await run('importSandboxes');
+    const text = fs.readFileSync(dwJson(), 'utf8');
+    expect(text).not.toContain(CANARY);
+    expect(text.match(/dev-pw/g)).toHaveLength(2);
+  });
+
+  it('asks before replacing a different stored password, and keeps it when unsure', async () => {
+    workspace(FILE, [LIST[0]]);
+    const secrets = start({ [`user@${UAT}`]: 'stored-pw' });
+    responses.quickPick.push((items: unknown[]) => items);
+    await run('importSandboxes');
+    expect(secrets.secrets.get(`dw-json-manager:user@${UAT}`)).toBe('stored-pw');
+    // The file still has the only copy of the other one, so removing it is not offered.
+    expect(shown.information.join(' ')).not.toContain('plain text');
+  });
+
+  it('gives two sandboxes with one name different ids', async () => {
+    workspace({ configs: [{ name: 'dev', hostname: UAT }] }, [LIST[0]]);
+    start();
+    responses.quickPick.push((items: unknown[]) => items);
+    await run('importSandboxes');
+    expect(personal()[0]).toMatchObject({ id: 'dev-2', label: 'dev' });
+  });
+});

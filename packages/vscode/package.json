@@ -1,10 +1,18 @@
 {
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
-  "description": "See which SFCC sandbox you are pointed at, switch instances without editing dw.json, and keep Business Manager passwords out of plaintext.",
-  "version": "0.7.1",
+  "description": "See which SFCC sandbox you are pointed at, switch without editing dw.json, by hand or from your AI tool, and keep passwords and keys in one place.",
+  "version": "0.8.0",
   "license": "MIT",
   "publisher": "piyushkanungo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher.git",
+    "directory": "packages/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/PiyushKanungo/sfcc-sandbox-switcher/issues"
+  },
   "private": true,
   "engines": {
     "vscode": "^1.75.0"
@@ -42,6 +50,11 @@
         "category": "SFCC Sandbox"
       },
       {
+        "command": "sfccSandboxSwitcher.importSandboxes",
+        "title": "Add Sandboxes from dw.json",
+        "category": "SFCC Sandbox"
+      },
+      {
         "command": "sfccSandboxSwitcher.editSandbox",
         "title": "Edit Sandbox",
         "category": "SFCC Sandbox"
@@ -68,12 +81,17 @@
       },
       {
         "command": "sfccSandboxSwitcher.updatePassword",
-        "title": "Update or Forget Passwords",
+        "title": "Passwords and Keys",
         "category": "SFCC Sandbox"
       },
       {
         "command": "sfccSandboxSwitcher.clearCredential",
-        "title": "Forget Stored Password for Active Sandbox",
+        "title": "Forget Stored Password or Key for Active Sandbox",
+        "category": "SFCC Sandbox"
+      },
+      {
+        "command": "sfccSandboxSwitcher.connectAiTools",
+        "title": "Connect AI Tools",
         "category": "SFCC Sandbox"
       },
       {
@@ -125,9 +143,10 @@
     ]
   },
   "scripts": {
+    "vscode:uninstall": "node ./dist/uninstall.js",
     "build": "node esbuild.js",
     "watch": "node esbuild.js --watch",
-    "package": "npm run build -- --production && npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository"
+    "package": "tsc -b ../core && npm run build -- --production && npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository"
   },
   "devDependencies": {
     "@types/vscode": "^1.75.0",

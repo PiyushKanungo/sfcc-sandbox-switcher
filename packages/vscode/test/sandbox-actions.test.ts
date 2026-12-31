@@ -103,29 +103,15 @@ describe('the row overflow menu', () => {
     expect(shown.openedExternal.join(' ')).not.toContain('abcd-001');
   });
 
-  it('forgets the password for that sandbox only', async () => {
-    makeWorkspace();
-    const secrets = activateExtension();
-    await secrets.store(account('abcd-001'), 'dev-password');
-    await secrets.store(account('abcd-002'), 'qa-password');
-
-    pressOverflow('qa');
-    chooseAction('Forget stored password');
-    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
-
-    expect(secrets.secrets.has(account('abcd-002'))).toBe(false);
-    expect(secrets.secrets.get(account('abcd-001'))).toBe('dev-password');
-  });
-
-  it('says so when there is no password to forget', async () => {
+  it('leads to the passwords and keys page', async () => {
     makeWorkspace();
     activateExtension();
 
     pressOverflow('qa');
-    chooseAction('Forget stored password');
+    chooseAction('Passwords and keys');
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 
-    expect(shown.information.join(' ')).toContain('No password is stored');
+    expect(mock.lastPanel?.title).toBe('Passwords and Keys');
   });
 
   it('removes the entry after a confirmation', async () => {
@@ -166,7 +152,7 @@ describe('the row overflow menu', () => {
     pressOverflow('qa');
     chooseAction('Remove from list');
     responses.warningMessage.push('Remove');
-    responses.informationMessage.push('Forget it');
+    responses.informationMessage.push('Forget');
 
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 
@@ -207,28 +193,29 @@ describe('the row overflow menu', () => {
   });
 });
 
-describe('the title-bar key', () => {
-  it('starts a password update without going through the palette', async () => {
+describe('typing part of a name', () => {
+  it('leaves the match highlighted, so Enter switches to it', async () => {
+    // Clearing the highlight made Enter close the list and do nothing.
     makeWorkspace();
-    const secrets = activateExtension();
-    await secrets.store(account('abcd-001'), 'expired');
+    activateExtension();
 
-    responses.quickPickTitleButton.push(true);
-    // The key opens a chooser first, then the update flow: what changed, then the password.
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Update password')),
-    );
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('Just one sandbox')),
-    );
-    responses.quickPick.push((items: Array<{ label: string }>) =>
-      items.find((item) => item.label.includes('dev')),
-    );
-    responses.inputBox.push('rotated');
-
+    responses.quickPickTyped.push('qa');
     await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
 
-    expect(secrets.secrets.get(account('abcd-001'))).toBe('rotated');
+    const focused = mock.lastQuickPick?.activeItems?.[0] as { label?: string } | undefined;
+    expect(focused?.label).toContain('qa');
+  });
+});
+
+describe('the title-bar key', () => {
+  it('opens passwords and keys without going through the palette', async () => {
+    makeWorkspace();
+    activateExtension();
+
+    responses.quickPickTitleButton.push(true);
+    await registeredCommands.get('sfccSandboxSwitcher.switch')?.();
+
+    expect(mock.lastPanel?.title).toBe('Passwords and Keys');
   });
 });
 
@@ -279,7 +266,7 @@ describe('removing behaves the same from either route', () => {
       items.find((item) => item.label.includes('qa')),
     );
     responses.warningMessage.push('Remove');
-    responses.informationMessage.push('Forget it');
+    responses.informationMessage.push('Forget');
 
     await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
 
@@ -295,7 +282,7 @@ describe('removing behaves the same from either route', () => {
       items.find((item) => item.label.includes('qa')),
     );
     responses.warningMessage.push('Remove');
-    responses.informationMessage.push('Keep it');
+    responses.informationMessage.push('Keep');
 
     await registeredCommands.get('sfccSandboxSwitcher.removeSandbox')?.();
 

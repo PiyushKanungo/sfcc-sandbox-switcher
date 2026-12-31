@@ -3,20 +3,45 @@
  *
  * The flow is deliberately ordered so that nothing is written until every question has been
  * answered: confirm a protected target, resolve the username, fetch or prompt for the
- * password, and only then touch `dw.json`. A half-applied switch would leave the developer
+ * password or key, and only then touch `dw.json`. A half-applied switch would leave the developer
  * pointed somewhere they did not choose, which is the exact failure this product prevents.
  */
 
 import {
   type Sandbox,
-  applyDwJsonPatch,
   credentialAccount,
   normalizeHostname,
+  prepareSwitch,
+  readConfigEntries,
+  readTopLevel,
+  readTopLevelOnly,
+  sandboxLabel,
   shortenHostname,
+  updateSandbox,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
+import { saveActiveSandbox } from './add-sandbox';
+import { listFileFor } from './list-files';
+import type { ProphetUploads } from './prophet';
 import type { SecretStorageCredentialStore } from './secret-storage';
-import type { Session } from './session';
+import { type Session, readSession } from './session';
+import { type NewSignIn, askForSignIn } from './sign-in-actions';
+import { type SignInTarget, saveKey, signInFor } from './sign-ins';
+
+/**
+ * A switch an AI tool asked for, through the `sandbox` command.
+ *
+ * Nothing is typed in for it. The person may be looking at the chat, and a password box that
+ * opens by itself is what an attack looks like. The question about a protected sandbox is the
+ * exception, and it is asked even when it is turned off for people.
+ */
+export interface ForAi {
+  /** False once the tool has stopped waiting. A switch that late would surprise everybody. */
+  stillWanted: () => boolean;
+}
+
+/** Why a switch for an AI tool did not happen, worded for the tool to pass on. */
+export class NotSwitched extends Error {}
 
 /** A target to switch to: either a configured sandbox or free text the user typed (R4). */
 export type SwitchTarget =
@@ -74,14 +99,14 @@ const ACTIONS_BUTTON: vscode.QuickInputButton = {
 };
 
 /**
- * Password rotation, in the title bar rather than on a row.
+ * Passwords and keys, in the title bar rather than on a row.
  *
- * It is the only action here that is not about one sandbox — a Business Manager password
- * usually covers several — so putting it on a row would misrepresent what it does.
+ * A Business Manager password usually covers several sandboxes, so putting it on a row would
+ * misrepresent what it does.
  */
 const PASSWORDS_BUTTON: vscode.QuickInputButton = {
   iconPath: new vscode.ThemeIcon('key'),
-  tooltip: 'Update or forget a Business Manager password',
+  tooltip: 'Passwords and keys',
 };
 
 /**
@@ -214,10 +239,9 @@ export async function pickTarget(
         items.find((item) => item.sandbox?.hostname === session.hostname) ??
         items.find((item) => item.action === 'save-active');
       picker.activeItems = current === undefined ? [] : [current];
-    } else {
-      // A filter with no ad-hoc candidate: let the picker choose among what matches.
-      picker.activeItems = [];
     }
+    // Otherwise they are filtering by name, and VS Code highlights the first match. Leave that
+    // alone: clearing it here once made Enter close the list without switching.
   };
 
   refresh('');
@@ -273,11 +297,11 @@ export async function pickTarget(
  * Modal on purpose. A toast can be missed, and the entire value of the flag is that it
  * cannot be walked past without noticing.
  */
-async function confirmProtected(sandbox: Sandbox): Promise<boolean> {
+async function confirmProtected(sandbox: Sandbox, forAi: boolean): Promise<boolean> {
   const enabled = vscode.workspace
     .getConfiguration('sfccSandboxSwitcher')
     .get<boolean>('confirmProtectedSwitch');
-  if (enabled === false) {
+  if (enabled === false && !forAi) {
     return true;
   }
 
@@ -286,6 +310,7 @@ async function confirmProtected(sandbox: Sandbox): Promise<boolean> {
     {
       modal: true,
       detail:
+        (forAi ? 'An AI tool asked for this switch.\n\n' : '') +
         `Uploads will go to ${sandbox.hostname}.\n\n` +
         'This instance is marked as protected, usually because it is shared with other ' +
         'people. Code you save will be uploaded there.',
@@ -296,18 +321,35 @@ async function confirmProtected(sandbox: Sandbox): Promise<boolean> {
   return choice === 'Switch';
 }
 
+function needsPerson(name: string, what: string): NotSwitched {
+  return new NotSwitched(
+    `${name} ${what} saved, so nothing was switched. The person has to switch to it once from ` +
+      'the status bar in VS Code. After that it works from here too.',
+  );
+}
+
 /** Resolve the username for a target, falling back to the current file, then asking (R7). */
 async function resolveUsername(
   target: SwitchTarget,
   session: Session & { kind: 'ready' },
+  forAi: boolean,
 ): Promise<string | undefined> {
   if (target.kind === 'sandbox' && target.sandbox.username !== undefined) {
     return target.sandbox.username;
   }
 
-  const current = session.dwJson.username;
-  if (typeof current === 'string' && current !== '') {
+  // The file may already say who signs in to this one.
+  const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
+  const written = readConfigEntries(session.dwJson).find(
+    (entry) => entry.hostname === hostname && entry.username !== undefined,
+  );
+  const current = written?.username ?? session.username;
+  if (current !== undefined) {
     return current;
+  }
+
+  if (forAi) {
+    throw needsPerson(hostname, 'has no username');
   }
 
   // Offered rather than asked for when every entry agrees: a team on one Business Manager
@@ -321,9 +363,7 @@ async function resolveUsername(
   ];
 
   return vscode.window.showInputBox({
-    title: `Business Manager username for ${shortenHostname(
-      target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname,
-    )}`,
+    title: `Business Manager username for ${shortenHostname(hostname)}`,
     prompt: 'Used to look up the stored password for this instance.',
     placeHolder: 'first.last@example.com',
     ...(known.length === 1 ? { value: known[0] } : {}),
@@ -336,37 +376,182 @@ async function resolveUsername(
 }
 
 /**
- * Fetch the stored password, prompting for one if there is none (R7).
+ * Find what to sign in with, asking if nothing is stored (R7).
  *
  * Deliberately does *not* save. A password typed for a switch that then fails — or for a
  * host typed by mistake and abandoned — would otherwise sit in the keychain forever, keyed
  * to an instance the developer never used. The caller stores it once the switch has actually
  * happened.
  *
- * @returns the password and whether it is newly entered, or undefined if the user backed out.
+ * @returns undefined if the user backed out.
  */
-async function resolvePassword(
-  account: string,
-  hostname: string,
+async function resolveSignIn(
+  signIn: SignInTarget,
+  session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
-): Promise<{ password: string; isNew: boolean } | undefined> {
-  const stored = await secrets.get(account);
+  forAi: boolean,
+): Promise<NewSignIn | undefined> {
+  const nothingToSave = async (): Promise<void> => undefined;
+  const stored = await signInFor(secrets, signIn.account);
   if (stored !== undefined) {
-    return { password: stored, isNew: false };
+    return { value: stored.value, save: nothingToSave };
   }
 
-  const entered = await vscode.window.showInputBox({
-    title: `Business Manager password for ${shortenHostname(hostname)}`,
-    prompt: 'Stored in your operating system keychain, not in any file.',
-    password: true,
-    ignoreFocusOut: true,
-  });
+  // Already written in this very file for this account, so asking for it would be theatre.
+  // Not copied to the keychain: that is what the import is for, and it asks first.
+  const written = readConfigEntries(session.dwJson).find(
+    (entry) =>
+      entry.password !== undefined &&
+      entry.username !== undefined &&
+      credentialAccount(entry.username, entry.hostname) === signIn.account,
+  );
+  if (written?.password !== undefined) {
+    return { value: written.password, save: nothingToSave };
+  }
 
-  if (entered === undefined || entered === '') {
+  if (forAi) {
+    throw needsPerson(sandboxLabel(signIn.sandbox), 'has no password or key');
+  }
+  return askForSignIn(signIn, session, secrets);
+}
+
+/**
+ * Offer to save the current sandbox when `dw.json` is the only place that knows part of it.
+ *
+ * A switch has to take out a name and a separate upload address, because both belong to the
+ * sandbox being left. Most files have neither and are never asked about.
+ *
+ * @returns false when the user backed out, in which case nothing may be written.
+ */
+async function keepWhatWouldBeLost(
+  hostname: string,
+  session: Session & { kind: 'ready' },
+  forAi: boolean,
+): Promise<boolean> {
+  const leaving = readTopLevelOnly(session.dwJson);
+  if (
+    leaving === undefined ||
+    leaving.hostname === hostname ||
+    (leaving.name === undefined && leaving.webdavHostname === undefined)
+  ) {
+    return true;
+  }
+
+  const saved = session.sandboxes.find((sandbox) => sandbox.hostname === leaving.hostname);
+  if (saved !== undefined) {
+    if (leaving.webdavHostname === undefined || saved.webdavHostname !== undefined) {
+      return true;
+    }
+    if (forAi) {
+      throw needsPerson(sandboxLabel(saved), 'has details in dw.json that are not');
+    }
+    const name = saved.label ?? saved.id;
+    const choice = await vscode.window.showWarningMessage(
+      `Remember the upload address of "${name}"?`,
+      {
+        modal: true,
+        detail:
+          `dw.json has a separate upload address for it, ${leaving.webdavHostname}. Switching ` +
+          'takes it out of the file. Save it and it comes back when you do.',
+      },
+      'Save and switch',
+      'Switch without saving',
+    );
+    if (choice === 'Save and switch') {
+      updateSandbox(listFileFor(saved, session), saved.id, {
+        webdavHostname: leaving.webdavHostname,
+      });
+    }
+    return choice !== undefined;
+  }
+
+  const name = leaving.name ?? shortenHostname(leaving.hostname);
+  if (forAi) {
+    throw needsPerson(name, 'is the current sandbox and is not');
+  }
+  const choice = await vscode.window.showWarningMessage(
+    `Save "${name}" to your list before switching?`,
+    {
+      modal: true,
+      detail: 'dw.json is the only place its details are kept, and switching replaces them.',
+    },
+    'Save it first',
+    'Switch without saving',
+  );
+  return choice === 'Save it first' ? saveActiveSandbox(session, leaving) : choice !== undefined;
+}
+
+/** A sign-in found in `dw.json`, and how to keep it. */
+interface WrittenSignIn extends NewSignIn {
+  account: string;
+}
+
+/**
+ * What `dw.json` signs in with now, when that is saved nowhere else.
+ *
+ * The switch writes over it. One pasted in by hand, or there since before this extension was
+ * installed, may be the only copy, and Business Manager never shows a key a second time. So it
+ * is saved without asking. Only when something else is already saved for the same sandbox is
+ * there a choice to make: a file can be the newer of the two, or long out of date.
+ *
+ * @returns 'nothing' when there is nothing to keep, or undefined when the user backed out.
+ */
+async function signInToKeep(
+  session: Session & { kind: 'ready' },
+  secrets: SecretStorageCredentialStore,
+  forAi: boolean,
+): Promise<WrittenSignIn | 'nothing' | undefined> {
+  const top = readTopLevel(session.dwJson);
+  const value = top?.password;
+  if (top === undefined || value === undefined) {
+    return 'nothing';
+  }
+  const saved = session.sandboxes.find((sandbox) => sandbox.hostname === top.hostname);
+  const username = top.username ?? session.username ?? saved?.username;
+  if (username === undefined) {
+    return 'nothing';
+  }
+  const account = credentialAccount(username, top.hostname);
+  const stored = await signInFor(secrets, account);
+  if (stored === undefined) {
+    return { account, value, save: () => secrets.set(account, value) };
+  }
+  if (stored.value === value || (await secrets.get(account)) === value) {
+    return 'nothing';
+  }
+
+  const name = saved === undefined ? shortenHostname(top.hostname) : sandboxLabel(saved);
+  if (forAi) {
+    throw new NotSwitched(
+      `dw.json signs in to ${name} with something other than what is saved for it, so nothing was ` +
+        'switched. The person has to switch once from the status bar in VS Code and choose ' +
+        'which to keep.',
+    );
+  }
+  const choice = await vscode.window.showWarningMessage(
+    `Which password or key for "${name}" is the right one?`,
+    {
+      modal: true,
+      detail:
+        'The one in dw.json is different from the one saved in your keychain. Switching takes it ' +
+        'out of the file, so only the one you choose is kept.',
+    },
+    'The one in dw.json',
+    'The saved one',
+  );
+  if (choice === undefined) {
     return undefined;
   }
-
-  return { password: entered, isNew: true };
+  return choice === 'The saved one'
+    ? 'nothing'
+    : {
+        account,
+        value,
+        save: () =>
+          stored.kind === 'key'
+            ? saveKey(secrets, account, { value, savedAt: new Date() })
+            : secrets.set(account, value),
+      };
 }
 
 /** What a completed switch tells the caller. */
@@ -384,44 +569,79 @@ export async function switchTo(
   target: SwitchTarget,
   session: Session & { kind: 'ready' },
   secrets: SecretStorageCredentialStore,
+  uploads: ProphetUploads,
+  forAi?: ForAi,
 ): Promise<SwitchOutcome | undefined> {
+  const isForAi = forAi !== undefined;
   if (target.kind === 'sandbox' && target.sandbox.protected) {
-    if (!(await confirmProtected(target.sandbox))) {
+    if (!(await confirmProtected(target.sandbox, isForAi))) {
       return undefined;
     }
   }
 
   const hostname = target.kind === 'sandbox' ? target.sandbox.hostname : target.hostname;
+  const webdavHostname = target.kind === 'sandbox' ? target.sandbox.webdavHostname : undefined;
 
   // Only a sandbox that explicitly declares a code version changes it. Which code version a
   // developer deploys into is their decision, not a consequence of which instance they are
   // pointed at — so an ad-hoc target, and any sandbox without one, leaves the field untouched.
   const codeVersion = target.kind === 'sandbox' ? target.sandbox.codeVersion : undefined;
 
-  const username = await resolveUsername(target, session);
+  const username = await resolveUsername(target, session, isForAi);
   if (username === undefined || username === '') {
     return undefined;
   }
 
+  const sandbox: Sandbox =
+    target.kind === 'sandbox'
+      ? target.sandbox
+      : { id: shortenHostname(hostname), hostname, protected: false, source: 'project' };
+  const keep = await signInToKeep(session, secrets, isForAi);
+  if (keep === undefined) {
+    return undefined;
+  }
   const account = credentialAccount(username, hostname);
-  const resolved = await resolvePassword(account, hostname, secrets);
+  const resolved =
+    keep !== 'nothing' && keep.account === account
+      ? keep
+      : await resolveSignIn({ sandbox, username, account }, session, secrets, isForAi);
   if (resolved === undefined) {
     return undefined;
   }
 
-  // Everything is resolved; now the single write.
-  applyDwJsonPatch(session.file, {
+  if (!(await keepWhatWouldBeLost(hostname, session, isForAi))) {
+    return undefined;
+  }
+
+  // Everything is resolved; now the single write. Worked out before uploads are stopped, so a
+  // file that cannot be edited stops nothing, and re-choosing the current sandbox does not
+  // interrupt uploads that are already going to the right place.
+  const prepared = prepareSwitch(session.file, {
     hostname,
     username,
-    password: resolved.password,
+    password: resolved.value,
     ...(codeVersion === undefined ? {} : { codeVersion }),
+    ...(webdavHostname === undefined ? {} : { webdavHostname }),
   });
+  // The last moment before anything changes, whatever was waited for above.
+  if (forAi?.stillWanted() === false) {
+    void vscode.window.showWarningMessage(
+      `The AI tool stopped waiting, so nothing was switched. To switch to ${sandboxLabel(sandbox)} ` +
+        'anyway, choose it in the status bar.',
+    );
+    throw new NotSwitched('No longer waiting.');
+  }
+  // Before the write that replaces it, so a keychain that refuses means nothing is lost.
+  if (keep !== 'nothing') {
+    await keep.save();
+  }
+  if (prepared.changed) {
+    await uploads.during(prepared.write, readSession);
+  }
 
   // Only now, with the switch actually done, is the credential worth keeping. Storing it
   // earlier would leave an entry for an instance the developer never ended up using.
-  if (resolved.isNew) {
-    await secrets.set(account, resolved.password);
-  }
+  await resolved.save();
 
   return { description: shortenHostname(hostname) };
 }

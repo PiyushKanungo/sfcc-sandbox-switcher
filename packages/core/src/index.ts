@@ -20,6 +20,24 @@ export {
 } from './dwjson';
 
 export {
+  configProblems,
+  preparePasswordUpdate,
+  prepareSwitch,
+  readConfigEntries,
+  readTargets,
+  readTopLevel,
+  readTopLevelOnly,
+  removeConfigPasswords,
+  switchDwJson,
+  updateDwJsonPassword,
+  type ConfigEntry,
+  type DwJsonTargets,
+  type PreparedSwitch,
+  type SwitchPatch,
+  type ToolTarget,
+} from './dwjson-targets';
+
+export {
   businessManagerUrl,
   isStorefrontUrl,
   logsUrl,

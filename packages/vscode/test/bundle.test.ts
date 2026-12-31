@@ -11,9 +11,11 @@
  * actually activates it.
  */
 
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { REALISTIC_DW_JSON, cleanupTempDirs, makeTempDir, writeFile } from '../../core/test/helpers';
+import { installLauncher, launcherFile } from '../src/ai/launcher';
 import * as mock from './vscode-mock';
 
 const BUNDLE = path.resolve(__dirname, '..', 'dist', 'extension.js');
@@ -85,5 +87,26 @@ describe('the shipped bundle', () => {
     );
 
     expect(external.sort()).toEqual(['fs', 'os', 'path', 'vscode']);
+  });
+
+  it('stamps the sandbox command with the version', () => {
+    const { version } = require('../package.json') as { version: string };
+    const command = fs.readFileSync(path.join(path.dirname(BUNDLE), 'sandbox.js'), 'utf8');
+    expect(command.startsWith(`/* sfcc-sandbox-switcher ${version} */`)).toBe(true);
+  });
+
+  it('ships a sandbox command that really runs', () => {
+    const home = makeTempDir('dwjm cmd ');
+    installLauncher(home, path.join(path.dirname(BUNDLE), 'sandbox.js'));
+    // Through a shell, which is how AI tools run it, from a folder with a space in its name.
+    const result = spawnSync(`"${launcherFile(home)}" status`, { shell: true, encoding: 'utf8' });
+    expect(result.stdout).toContain('open in VS Code');
+    expect(result.status).toBe(1);
+  });
+
+  it.each(['sandbox.js', 'uninstall.js'])('%s requires nothing beyond Node built-ins', (name) => {
+    const source = fs.readFileSync(path.join(path.dirname(BUNDLE), name), 'utf8');
+    const required = [...source.matchAll(/require\(["']([^"']+)["']\)/g)].map((m) => m[1]);
+    expect(required.filter((id) => !['fs', 'os', 'path'].includes(id as string))).toEqual([]);
   });
 });

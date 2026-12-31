@@ -13,6 +13,7 @@ import { offerToAdd } from './add-sandbox';
 import { listFileFor } from './list-files';
 import type { SecretStorageCredentialStore } from './secret-storage';
 import type { Session } from './session';
+import { forgetKey, readKey } from './sign-ins';
 
 /**
  * Remove one already-chosen sandbox, confirming first.
@@ -92,12 +93,12 @@ export async function runRemoveSandbox(
 }
 
 /**
- * Offer to forget the password of a sandbox that has just been removed.
+ * Offer to forget what is stored for a sandbox that has just been removed.
  *
  * A credential outliving the entry it belongs to is a secret nothing will ever surface again —
  * it will not appear in the list, the picker, or diagnostics. Asked rather than assumed,
  * because removing an entry from a personal list is not the same as losing access to the
- * instance, and re-entering a Business Manager password is a genuine nuisance.
+ * instance, and a key cannot be looked up again once it is gone.
  */
 async function offerToForgetPassword(
   sandbox: Sandbox,
@@ -106,25 +107,30 @@ async function offerToForgetPassword(
 ): Promise<void> {
   const username =
     sandbox.username ??
-    (typeof session.dwJson.username === 'string' ? session.dwJson.username : undefined);
+    session.username;
   if (username === undefined || username === '') {
     return;
   }
 
   const account = credentialAccount(username, sandbox.hostname);
-  if ((await secrets.get(account)) === undefined) {
+  const password = (await secrets.get(account)) !== undefined;
+  const key = (await readKey(secrets, account)) !== undefined;
+  if (!password && !key) {
     return;
   }
+  const both = password && key;
+  const what = both ? 'password and key' : key ? 'key' : 'password';
 
   const choice = await vscode.window.showInformationMessage(
-    'A stored password for that instance is still in your keychain.',
-    'Forget it',
-    'Keep it',
+    `Your ${what} for that sandbox ${both ? 'are' : 'is'} still in your keychain.`,
+    'Forget',
+    'Keep',
   );
-  if (choice === 'Forget it') {
+  if (choice === 'Forget') {
     await secrets.delete(account);
+    await forgetKey(secrets, account);
     void vscode.window.showInformationMessage(
-      `Forgot the stored password for ${sandboxLabel(sandbox)}.`,
+      `Forgot the ${what} for ${sandboxLabel(sandbox)}.`,
     );
   }
 }

@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.8.0
+
+Your AI tools can switch sandboxes for you, and every tool that reads `dw.json` ends a switch on the
+same one.
+
+**AI tools can check and switch your sandbox.** Say yes once, and Claude Code, Codex, GitHub Copilot
+CLI, Gemini CLI and Antigravity learn a small `sandbox` command. When work needs another sandbox, the
+AI asks you, and the switch goes through this extension instead of an edit to `dw.json`. A protected
+sandbox always needs your click in VS Code. The command never shows a password. **Connect AI Tools**
+in the command palette changes your choice, and disconnecting or uninstalling takes our lines out of
+their files again. Tested with Claude Code so far.
+
+**A switch no longer loses a password or key that was only in `dw.json`.** One pasted in by hand, or
+there since before you installed this, was written over by the first switch away. It is now saved to
+your keychain first. If a different one is already saved, you choose which to keep.
+
+**Two logins for one sandbox stay apart.** A switch or a password update could write your details over
+those of another user, such as a build server.
+
+**Your username stays out of the team's list.** Saving a sandbox to **This project** used to include
+the username from your `dw.json`, so teammates were asked to sign in as you.
+
+**Moving your personal list takes everything with it.** Storefront sites and comments used to stay
+behind.
+
+**Prophet no longer keeps uploading to the previous sandbox.** Prophet takes its address and
+password from `dw.json` when uploads start, and keeps them until uploads start again. After a
+switch the status bar named the new sandbox while your saves still went to the old one. This page
+used to say that switching took effect immediately. That was wrong. A switch now stops the uploads
+first and gives you a button to start them on the new sandbox. It then checks that they really
+did, because Prophet needs a moment to read the file, and longer in a large project. Nothing
+starts by itself, since starting replaces every cartridge there. The same now happens when
+`dw.json` is changed by hand or by git, and when you update a password.
+
+**The status bar keeps up with your sandbox list.** If your personal list is kept outside the
+project, adding a sandbox to it by hand left the status bar marking that sandbox as unknown. The
+list is now watched wherever it is. The files behind the status bar are also checked every few
+seconds and whenever you come back to the window, so a missed change corrects itself.
+
+**Salesforce's B2C tools follow a switch.** They read a `configs` list and use the entry marked
+active, which a switch did not touch. Both places are now written together. The other spellings of
+the address and code version are understood, and a leftover separate upload address no longer sends
+those tools to the previous sandbox.
+
+**You are told when your tools disagree.** If the file sends Prophet to one sandbox and Salesforce's
+tools to another, the status bar shows both. Choosing a sandbox puts them all on it.
+
+**Sandboxes already in `dw.json` can be added in one go.** Offered once per project, with a
+checklist. They go to your personal list and their passwords to your keychain. Removing the plain
+text copies from `dw.json` is a separate question.
+
+**WebDAV keys have a place of their own.** A key works on one sandbox, and that sandbox then refuses
+your password for uploads. Until now both were saved as "the password", so updating your password
+everywhere could overwrite a key. They are now kept apart, and a password change never touches a
+key. You are reminded before a key runs out.
+
+**One page for passwords and keys.** The key in the picker's title bar opens a page that shows what
+each sandbox uses. Update a password once for every sandbox that shares it, or replace the key for
+one. The page never contains the passwords or keys themselves. It replaces the old update and forget
+menus.
+
+**The first switch to a sandbox asks how you sign in.** Use the password you already saved, type
+another one, or paste a key.
+
+**Typing part of a name and pressing Enter switches again.** The match was shown but not selected, so
+Enter closed the list and nothing changed.
+
+**A sandbox can have a separate upload address.** Only a few instances need one. Set it with the
+pencil, or let a switch offer to remember the one in `dw.json`.
+
 ## 0.7.1
 
 Where a sandbox list is saved, and what that means for the repository you are in.

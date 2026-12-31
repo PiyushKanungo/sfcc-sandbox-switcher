@@ -203,7 +203,7 @@ export function parseDwJson(text: string, filePath = 'dw.json'): DwJson {
 }
 
 /**
- * Find a top-level key that appears more than once.
+ * Find a key that appears more than once at the top level or within one `configs` entry.
  *
  * JSON allows this and readers disagree about what it means. `parse()` keeps the *last*
  * occurrence, matching `JSON.parse` and therefore Prophet; `modify()` edits the *first*. So a
@@ -223,16 +223,23 @@ function duplicateKeyIn(text: string): string | undefined {
     return undefined;
   }
 
-  const seen = new Set<string>();
-  for (const property of root.children ?? []) {
-    const key = property.children?.[0]?.value as unknown;
-    if (typeof key !== 'string') {
-      continue;
+  // The entries of a `configs` list are edited by the same code, so the same ambiguity
+  // matters there: two `active` keys in one entry is two answers to "which sandbox".
+  const configs = findNodeAtLocation(root, ['configs']);
+  const entries = configs?.type === 'array' ? (configs.children ?? []) : [];
+
+  for (const object of [root, ...entries]) {
+    const seen = new Set<string>();
+    for (const property of object.type === 'object' ? (object.children ?? []) : []) {
+      const key = property.children?.[0]?.value as unknown;
+      if (typeof key !== 'string') {
+        continue;
+      }
+      if (seen.has(key)) {
+        return key;
+      }
+      seen.add(key);
     }
-    if (seen.has(key)) {
-      return key;
-    }
-    seen.add(key);
   }
 
   return undefined;

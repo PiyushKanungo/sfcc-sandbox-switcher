@@ -28,6 +28,8 @@ export interface SandboxInput {
   hostname: string;
   codeVersion?: string;
   username?: string;
+  /** Separate address for file access, for the few instances that have one. */
+  webdavHostname?: string;
   /** Per-site addresses this instance answers on, when it is not the standard one. */
   aliases?: Record<string, string>;
   protected?: boolean;
@@ -181,6 +183,9 @@ export function addSandbox(file: string, entry: SandboxInput): void {
   if (entry.username !== undefined) {
     value['username'] = entry.username;
   }
+  if (entry.webdavHostname !== undefined) {
+    value['webdavHostname'] = normalizeHostname(entry.webdavHostname);
+  }
   if (entry.aliases !== undefined && Object.keys(entry.aliases).length > 0) {
     value['aliases'] = entry.aliases;
   }
@@ -212,6 +217,7 @@ export interface SandboxChanges {
   hostname?: string;
   codeVersion?: string | null;
   username?: string | null;
+  webdavHostname?: string | null;
   /** Per-site addresses for this instance, replacing the whole map. `null` clears it. */
   aliases?: Record<string, string> | null;
   protected?: boolean;
@@ -223,6 +229,7 @@ const EDITABLE_FIELDS: ReadonlyArray<keyof SandboxChanges> = [
   'hostname',
   'codeVersion',
   'username',
+  'webdavHostname',
   'aliases',
   'protected',
 ];
@@ -268,7 +275,7 @@ export function updateSandbox(file: string, id: string, changes: SandboxChanges)
     // Normalise before storing, so the file always holds canonical hostnames.
     // `null` means "clear this field", which jsonc-parser expresses as `undefined`.
     let stored: string | boolean | Record<string, string> | undefined;
-    if (field === 'hostname') {
+    if (field === 'hostname' || (field === 'webdavHostname' && value !== null)) {
       stored = normalizeHostname(value as string);
     } else if (field === 'aliases') {
       const aliases = value as Record<string, string> | null;

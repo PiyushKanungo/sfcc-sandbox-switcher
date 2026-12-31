@@ -14,15 +14,18 @@
  */
 
 import {
+  type ConfigEntry,
   addLocalExclude,
   addSandbox,
   checkGitExposure,
   loadSandboxes,
   normalizeHostname,
+  readConfigEntries,
+  readTopLevelOnly,
   shortenHostname,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
-import { chooseListFile, type Destination } from './list-files';
+import { chooseListFile, type Destination, isShared } from './list-files';
 import { promptForAliases } from './storefronts';
 import { type Session, configuredUserListPath } from './session';
 
@@ -40,21 +43,34 @@ export const PROTECTED_DETAIL = 'Ask for confirmation before switching here';
  * genuinely the developer's to choose, and where the entry is saved decides whether their
  * team sees it, so those two are asked.
  */
-export async function saveActiveSandbox(session: Session & { kind: 'ready' }): Promise<void> {
-  const hostname = session.hostname;
+export async function saveActiveSandbox(
+  session: Session & { kind: 'ready' },
+  // Whatever else the file knows about it. Asking for a name that is already written there
+  // would be theatre, and a separate upload address is lost at the next switch.
+  written: ConfigEntry | undefined = [
+    readTopLevelOnly(session.dwJson),
+    ...readConfigEntries(session.dwJson),
+  ].find((entry) => entry?.hostname === session.hostname),
+): Promise<boolean> {
+  const hostname = written?.hostname ?? session.hostname;
   if (hostname === undefined) {
-    return;
+    return false;
   }
+  const name = written?.name;
+  const username = written?.username ?? session.username;
 
   const id = await vscode.window.showInputBox({
     title: `Save ${shortenHostname(hostname)} — short name  ·  step 1 of 2`,
     prompt: 'A short name for this sandbox, e.g. "dev" or "staging".',
     placeHolder: 'dev',
-    value: ON_DEMAND_PREFIX.exec(hostname)?.[1] ?? '',
+    value:
+      name !== undefined && validateId(name) === undefined
+        ? name
+        : (ON_DEMAND_PREFIX.exec(hostname)?.[1] ?? ''),
     validateInput: validateId,
   });
   if (id === undefined || id.trim() === '') {
-    return;
+    return false;
   }
 
   const destination = await chooseListFile(
@@ -62,16 +78,24 @@ export async function saveActiveSandbox(session: Session & { kind: 'ready' }): P
     `Save ${shortenHostname(hostname)} — where should it be saved?  ·  step 2 of 2`,
   );
   if (destination === undefined) {
-    return;
+    return false;
   }
 
-  const username = typeof session.dwJson.username === 'string' ? session.dwJson.username : '';
   try {
-    addSandbox(destination.file, { id, hostname, ...(username === '' ? {} : { username }) });
+    addSandbox(destination.file, {
+      id,
+      hostname,
+      ...(username === undefined || isShared(destination.file, session) ? {} : { username }),
+      ...(written?.webdavHostname === undefined
+        ? {}
+        : { webdavHostname: written.webdavHostname }),
+    });
     applySourceControlChoice(destination);
     confirmSaved(id, id, destination.file, session);
+    return true;
   } catch (error) {
     void vscode.window.showErrorMessage(`Could not add sandbox: ${(error as Error).message}`);
+    return false;
   }
 }
 
@@ -89,10 +113,7 @@ function validateId(value: string): string | undefined {
 export async function runAddSandbox(session: Session & { kind: 'ready' }): Promise<void> {
   // Adopted rather than asked for when dw.json already has one, which is the common case —
   // the switch flow falls back to exactly this value anyway, so asking changes nothing.
-  const knownUsername =
-    typeof session.dwJson.username === 'string' && session.dwJson.username !== ''
-      ? session.dwJson.username
-      : undefined;
+  const knownUsername = session.username;
 
   // Spelled out rather than "1/6", which reads as though it were counting sandboxes rather
   // than questions. The destination is one of them.
@@ -155,7 +176,9 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
   if (knownUsername === undefined) {
     const entered = await vscode.window.showInputBox({
       title: stepTitle('username (optional)'),
-      prompt: 'Business Manager username. Leave blank to be asked on the first switch.',
+      prompt:
+        'Leave blank to be asked on the first switch. In a list shared with your team, everybody ' +
+        'would be asked to sign in as this person.',
       placeHolder: 'first.last@example.com',
     });
     if (entered === undefined) {
@@ -223,7 +246,10 @@ export async function runAddSandbox(session: Session & { kind: 'ready' }): Promi
       id,
       hostname,
       ...(label === '' ? {} : { label }),
-      ...(username === '' ? {} : { username }),
+      // One they typed themselves is kept: they were told who would see it.
+      ...(username === '' || (knownUsername !== undefined && isShared(destination.file, session))
+        ? {}
+        : { username }),
       ...(codeVersion === '' ? {} : { codeVersion }),
       ...(protectedChoice.value ? { protected: true } : {}),
     });

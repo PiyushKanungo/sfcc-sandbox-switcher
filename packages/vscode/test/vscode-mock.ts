@@ -74,6 +74,13 @@ export class Uri {
   }
 }
 
+export class RelativePattern {
+  constructor(
+    public readonly baseUri: Uri,
+    public readonly pattern: string,
+  ) {}
+}
+
 export interface StatusBarItem {
   text: string;
   tooltip: MarkdownString | string | undefined;
@@ -126,9 +133,56 @@ export const shown = {
   inputRejections: [] as string[],
 };
 
+/** The most recently opened page, so a test can read what it was sent and press its buttons. */
+export let lastPanel: TestWebviewPanel | undefined;
+
+export const ViewColumn = { Active: -1 } as const;
+
+export class TestWebviewPanel {
+  /** Everything the extension sent to the page. */
+  readonly sent: unknown[] = [];
+  revealed = 0;
+  private receive: ((message: unknown) => unknown) | undefined;
+  private disposed: (() => void) | undefined;
+
+  readonly webview = {
+    html: '',
+    onDidReceiveMessage: (handler: (message: unknown) => unknown): void => {
+      this.receive = handler;
+    },
+    postMessage: async (message: unknown): Promise<boolean> => {
+      this.sent.push(message);
+      return true;
+    },
+  };
+
+  constructor(readonly title: string) {}
+
+  /** Say something as the page would, and wait for the extension to finish with it. */
+  async say(message: unknown): Promise<void> {
+    await this.receive?.(message);
+  }
+
+  onDidDispose(handler: () => void): void {
+    this.disposed = handler;
+  }
+
+  reveal(): void {
+    this.revealed += 1;
+  }
+
+  dispose(): void {
+    this.disposed?.();
+  }
+}
+
 export function resetMock(): void {
+  lastPanel = undefined;
   lastStatusBarItem = undefined;
   lastQuickPick = undefined;
+  watchers.length = 0;
+  prophet.reset();
+  executedCommands.length = 0;
   responses.inputBox.length = 0;
   responses.quickPick.length = 0;
   responses.warningMessage.length = 0;
@@ -172,6 +226,16 @@ export function setWorkspaceFolder(fsPath: string): void {
   state.workspaceFolders = [{ uri: Uri.file(fsPath), name: 'test', index: 0 }];
 }
 
+/** Every file watcher created, so a test can check what is watched and report a change. */
+export const watchers: Array<{
+  glob: string | RelativePattern;
+  fire: () => void;
+  disposed: boolean;
+}> = [];
+
+/** Move the focus to or away from the window. */
+export let focusWindow: (focused: boolean) => void = () => undefined;
+
 const noopDisposable = { dispose: (): void => undefined };
 
 export const window = {
@@ -211,12 +275,23 @@ export const window = {
     // so a flow that changes something from a row and then asks the user to choose one is
     // two interactions on one picker. The mock has to allow that or such a flow is untestable.
     let hidden = false;
+    let items: T[] = [];
     const picker: any = {
       title: '',
       placeholder: '',
       matchOnDescription: false,
       matchOnDetail: false,
-      items: [] as T[],
+      get items(): T[] {
+        return items;
+      },
+      /** Real VS Code highlights the first match itself when the rows change under a filter. */
+      set items(next: T[]) {
+        items = next;
+        const typed = this.value.toLowerCase();
+        this.activeItems = items
+          .filter((item) => (item as { label: string }).label.toLowerCase().includes(typed))
+          .slice(0, 1);
+      },
       selectedItems: [] as T[],
       buttons: [] as unknown[],
       /** What the picker has focused — the row Enter would activate. */
@@ -337,6 +412,11 @@ export const window = {
     return value;
   },
 
+  createWebviewPanel(_type: string, title: string): TestWebviewPanel {
+    lastPanel = new TestWebviewPanel(title);
+    return lastPanel;
+  },
+
   async showQuickPick(items: unknown): Promise<unknown> {
     const queued = responses.quickPick.shift();
     return typeof queued === 'function'
@@ -391,6 +471,11 @@ export const window = {
     return noopDisposable;
   },
 
+  onDidChangeWindowState(handler: (change: { focused: boolean }) => void): { dispose(): void } {
+    focusWindow = (focused) => handler({ focused });
+    return noopDisposable;
+  },
+
   createOutputChannel(name: string): any {
     const channel = {
       name,
@@ -442,12 +527,19 @@ export const workspace = {
     };
   },
 
-  createFileSystemWatcher(_glob: string) {
+  createFileSystemWatcher(glob: string | RelativePattern) {
+    const watcher = { glob, fire: (): void => undefined, disposed: false };
+    watchers.push(watcher);
     return {
-      onDidChange: () => noopDisposable,
+      onDidChange: (handler: () => void) => {
+        watcher.fire = handler;
+        return noopDisposable;
+      },
       onDidCreate: () => noopDisposable,
       onDidDelete: () => noopDisposable,
-      dispose: () => undefined,
+      dispose: () => {
+        watcher.disposed = true;
+      },
     };
   },
 
@@ -479,6 +571,87 @@ export const commands = {
     registeredCommands.set(id, handler);
     return noopDisposable;
   },
+
+  async executeCommand(id: string, ...args: unknown[]): Promise<unknown> {
+    executedCommands.push(id);
+    if (prophet.installed && id.startsWith('extension.prophet.command.')) {
+      return prophet.run(id);
+    }
+    const handler = registeredCommands.get(id);
+    if (handler === undefined) {
+      throw new Error(`command '${id}' not found`);
+    }
+    return handler(...args);
+  },
+};
+
+/** Every command the extension asked the editor to run, in order. */
+export const executedCommands: string[] = [];
+
+/**
+ * Prophet, as far as uploads go.
+ *
+ * Modelled on what the real extension was seen to do: it uploads to the address it held when
+ * uploads *started*, whatever the file says since, and picks a new address up only some time
+ * after the file changes. `staleStarts` is how many starts happen before it has.
+ */
+export const prophet = {
+  installed: false,
+  /** False for versions without the status tool. */
+  reports: true,
+  failsToStop: false,
+  uploading: undefined as string | undefined,
+  staleStarts: 0,
+  stale: '',
+  /** Reads the address in `dw.json`; set by the test. */
+  address: (): string => '',
+  /** What `dw.json` said each time uploads were stopped. */
+  stoppedWhile: [] as string[],
+  messages: [] as string[],
+
+  run(id: string): void {
+    if (id.endsWith('disable.upload')) {
+      if (this.failsToStop) {
+        throw new Error('nope');
+      }
+      if (this.uploading !== undefined) {
+        this.stoppedWhile.push(this.address());
+        this.messages.push('Stopping');
+      }
+      this.uploading = undefined;
+      return;
+    }
+    this.uploading = this.staleStarts > 0 ? this.stale : this.address();
+    this.staleStarts -= 1;
+    this.messages.push('Starting...', `dw.json hostname: '${this.uploading}'`);
+  },
+
+  reset(): void {
+    this.installed = false;
+    this.reports = true;
+    this.failsToStop = false;
+    this.uploading = undefined;
+    this.staleStarts = 0;
+    this.messages.length = 0;
+    this.stoppedWhile.length = 0;
+  },
+};
+
+export const extensions = {
+  getExtension(id: string): unknown {
+    return prophet.installed && id === 'SqrTT.prophet'
+      ? { id, isActive: true, packageJSON: { version: '1.4.81' } }
+      : undefined;
+  },
+};
+
+export const lm = {
+  async invokeTool(name: string): Promise<{ content: Array<{ value: string }> }> {
+    if (!prophet.installed || !prophet.reports || name !== 'sfcc_upload_status') {
+      throw new Error('Tool not found');
+    }
+    return { content: [{ value: 'status' }, { value: prophet.messages.join('\n') }] };
+  },
 };
 
 export const env = {
@@ -502,5 +675,9 @@ export class TestSecretStorage {
 
   async delete(key: string): Promise<void> {
     this.secrets.delete(key);
+  }
+
+  onDidChange(): { dispose(): void } {
+    return noopDisposable;
   }
 }
