@@ -2,7 +2,7 @@
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
   "description": "See which SFCC sandbox you are on and switch safely: Prophet, Salesforce's B2C tools and your AI tools move together, so code does not end up on the wrong one.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "publisher": "piyushkanungo",
   "repository": {
@@ -34,7 +34,11 @@
     "demandware",
     "dw.json",
     "sandbox",
-    "prophet"
+    "prophet",
+    "b2c commerce",
+    "cartridge",
+    "sfra",
+    "webdav"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

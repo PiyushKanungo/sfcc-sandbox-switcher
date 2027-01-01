@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+The extension works exactly as before.
+
+- The introduction now says that the password or key in use is also written to `dw.json`.
+- More search tags, so the extension is easier to find.
+
 ## 1.0.0
 
 The first stable release. It works exactly like 0.8.6, which was tested with the real Prophet before
