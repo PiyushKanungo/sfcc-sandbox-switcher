@@ -332,7 +332,17 @@ export function patchDwJson(
  */
 export function writeDwJson(filePath: string, text: string): void {
   const { text: withoutBom } = stripBom(text);
-  fs.writeFileSync(filePath, withoutBom, 'utf8');
+  try {
+    fs.writeFileSync(filePath, withoutBom, 'utf8');
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'EPERM' || code === 'EACCES') {
+      throw new Error(
+        'dw.json is read-only, or you have no permission to change it, so it was left as it was.',
+      );
+    }
+    throw error;
+  }
 }
 
 /** Read, patch and write in one step. Returns the text written. */

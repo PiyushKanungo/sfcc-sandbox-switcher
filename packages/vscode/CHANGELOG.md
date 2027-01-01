@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.6
+
+**Uploads no longer begin on the sandbox you just left.** Pressing **Start uploading** soon after a
+switch could start Prophet on the previous sandbox. That was usually noticed and corrected, but on a
+very busy computer it could be missed, while the status bar named the new one. Now Prophet gets about
+12 seconds to read the change first, and uploads are stopped unless Prophet confirms that it is on the
+right sandbox.
+
+**A new username, password or key stops uploads too.** Changing one in `dw.json` by hand used to leave
+Prophet uploading with the old one.
+
+**Uploads started with Prophet's own command are followed.** When you save a file, or have Prophet's
+output open, you get the same messages as with **Start uploading**: when saves count, which files were
+saved too early, and why Prophet could not connect.
+
+**Smaller changes.** A read-only `dw.json` is explained in plain words. Using a username temporarily no
+longer leads to a question about its password on the next switch. A protected sandbox question that an
+AI tool has stopped waiting for no longer holds up later switches, and says that it has a time limit.
+
 ## 0.8.5
 
 **You are told when saves count, also when Prophet starts by itself.** Open a project with Prophet's

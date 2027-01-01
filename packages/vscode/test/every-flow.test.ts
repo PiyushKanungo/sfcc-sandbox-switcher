@@ -177,7 +177,7 @@ describe('when something goes wrong', () => {
     }
     // Whoever runs this as an administrator can write it anyway.
     if (fs.readFileSync(at('dw.json'), 'utf8') === FILE) {
-      expect(shown.errors.join()).toContain('Could not switch sandbox');
+      expect(shown.errors.join()).toContain('Could not switch sandbox: dw.json is read-only');
     }
   });
 });

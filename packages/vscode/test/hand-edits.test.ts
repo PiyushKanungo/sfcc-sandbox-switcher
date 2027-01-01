@@ -385,6 +385,28 @@ describe('a temporary change', () => {
     expect(read()).toMatchObject({ username: 'user', password: 'uat-pw' });
   });
 
+  it('asks nothing about the password when only the username was changed', async () => {
+    open(VERSIONED);
+    await byHand({ username: 'other' }, TEMPORARY);
+    await switchTo('uat');
+    expect(read()).toMatchObject({ hostname: UAT, username: 'user', password: 'uat-pw' });
+    await switchTo('dev');
+    expect(read()).toEqual(FILE);
+    expect(secret(`other@${DEV}`)).toBeUndefined();
+    expect(shown.warnings).toEqual([]);
+  });
+
+  it('files an unsaved password under who signed in before the username was changed', async () => {
+    open(VERSIONED);
+    secrets.secrets.delete(`dw-json-manager:user@${DEV}`);
+    await byHand({ username: 'other' }, TEMPORARY);
+    pick('key');
+    await switchTo('uat');
+    expect([...secrets.secrets.keys()].filter((name) => name.includes('other@'))).toEqual([]);
+    await switchTo('dev');
+    expect(read()).toEqual(FILE);
+  });
+
   it('is undone by choosing the same sandbox again', async () => {
     open(VERSIONED);
     await byHand({ 'code-version': 'v9', password: 'typed-secret' }, TEMPORARY);

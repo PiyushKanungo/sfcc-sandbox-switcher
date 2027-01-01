@@ -16,11 +16,12 @@
 import {
   readDwJson,
   readTargets,
+  readTopLevel,
   sandboxLabel,
   shortenHostname,
 } from '@dw-json-manager/core';
 import * as vscode from 'vscode';
-import { EarlySaves } from './early-saves';
+import { CARTRIDGE_FILES, EarlySaves, isUploaded } from './early-saves';
 import type { Session } from './session';
 
 const PROPHET_ID = 'SqrTT.prophet';
@@ -31,31 +32,39 @@ const STATUS_TOOL = 'sfcc_upload_status';
 /** How long to wait for Prophet, in milliseconds. */
 export interface Waits {
   /**
-   * After a change of address. Prophet waits a second after a change and then searches the
-   * project, so starting uploads the instant the file is written starts them on the old
-   * sandbox. Only the first wait: the address is checked afterwards, because a large project
-   * takes longer.
+   * After any change to the file. Prophet waits a second and then searches the project, and
+   * until that is done it starts with the old details. On real projects that took up to 8
+   * seconds. The address is checked afterwards, but by then it has contacted the old sandbox,
+   * and it says nothing about a password.
    */
-  address: number;
-  /**
-   * After a change that kept the address, such as a new code version or password. Prophet says
-   * which address it starts with and nothing about the rest, so there is no telling whether it
-   * has read them. On a real project 2.5 seconds was too short, and 12 was enough.
-   */
-  details: number;
+  change: number;
+  /** Before another start, when it had not read the file yet. */
+  retry: number;
+  /** For one answer. On a busy computer it can take longer, and then it is asked again. */
+  reply: number;
+  /** For it to say which address it started with. After that it is stopped. */
+  confirm: number;
   /** For Prophet to start by itself after a window opens. It searches the project first. */
   begin: number;
   /** Between two looks at how far the first upload is. */
   poll: number;
+  /** After a sign that uploads may have started, for more of them to arrive. */
+  gather: number;
+  /** Between two looks for uploads started by hand, when the last one found nothing. */
+  quiet: number;
   /** For the first upload. Long, because it can also be waiting for an answer from the person. */
   finish: number;
 }
 
 const WAITS: Waits = {
-  address: 2500,
-  details: 12_000,
+  change: 12_000,
+  retry: 2500,
+  reply: 3000,
+  confirm: 10_000,
   begin: 2 * 60_000,
   poll: 2000,
+  gather: 500,
+  quiet: 30_000,
   finish: 30 * 60_000,
 };
 const ATTEMPTS = 6;
@@ -67,7 +76,12 @@ type Stopped = 'stopped' | 'idle' | 'unknown' | 'failed';
 
 /** The part of a target Prophet captures when uploads start. */
 function signature(session: Ready): string {
-  return JSON.stringify([session.hostname, session.codeVersion]);
+  return JSON.stringify([
+    session.hostname,
+    session.codeVersion,
+    session.username,
+    readTopLevel(session.dwJson)?.password,
+  ]);
 }
 
 function nameOf(session: Ready): string {
@@ -94,6 +108,23 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 /** What Prophet said since uploads last started. */
 function sinceStart(log: string): string {
   return log.slice(Math.max(0, log.lastIndexOf("dw.json hostname: '")));
+}
+
+/** The address uploads last started with. */
+function addressIn(log: string): string | undefined {
+  const addresses = [...log.matchAll(/dw\.json hostname: '([^']*)'/g)];
+  return addresses[addresses.length - 1]?.[1]?.trim().toLowerCase();
+}
+
+/**
+ * The address of a start that is running now. Undefined while Prophet has not said, so an
+ * address from before uploads were stopped is not mistaken for the answer.
+ */
+function runningAddress(log: string): string | undefined {
+  const lines = log.split(/\r?\n/);
+  const stopped = lines.lastIndexOf('Stopping');
+  const began = Math.max(lines.lastIndexOf('Starting...'), lines.lastIndexOf('Restarting'));
+  return addressIn(lines.slice(Math.max(stopped, began) + 1).join('\n'));
 }
 
 /** The code version uploads go to. Prophet says so once it has connected. */
@@ -165,19 +196,25 @@ function hasGivenUp(log: string): boolean {
 export class ProphetUploads implements vscode.Disposable {
   /** Each file when last seen, to recognise a change made elsewhere. */
   private readonly seen = new Map<string, Ready>();
-  /**
-   * When a file last stopped saying something about an address. Prophet may still hold what it
-   * said, and with the same address it would not show.
-   */
-  private readonly replacedAt = new Map<string, number>();
   /** Counts starts, so one that is still waiting gives way to a newer one. */
   private starts = 0;
   /** Uploads we stopped that have not been started since. */
   private waiting = false;
-  private writtenAt = 0;
+  /** When a file last changed. Prophet may still hold what it said before. */
+  private changedAt = 0;
+  /** Whether Prophet has ever answered, so a failure now is not taken for an old version. */
+  private reports = false;
   /** Starts from here that are not finished, which look after themselves. */
   private starting = 0;
   private watching = false;
+  /** Cartridge files changed since Prophet was last asked, and when the first one was. */
+  private changed = new Set<string>();
+  private changedFrom: number | undefined;
+  private nextLook: { at: number; timer: NodeJS.Timeout } | undefined;
+  private lookedAt = 0;
+  /** What Prophet had said when a failure was reported, so it is reported once. */
+  private failure: string | undefined;
+  private readonly listeners: vscode.Disposable[] = [];
   private closed = false;
 
   /** Whether uploads were stopped by a change and not started since. */
@@ -208,7 +245,7 @@ export class ProphetUploads implements vscode.Disposable {
     try {
       write();
     } finally {
-      this.writtenAt = Date.now();
+      this.changedAt = Date.now();
       // Also after a failed write: uploads are stopped either way, and saying nothing would
       // leave the developer believing they still run.
       const session = read();
@@ -242,10 +279,10 @@ export class ProphetUploads implements vscode.Disposable {
     const previous = this.seen.get(session.file);
     this.seen.set(session.file, session);
     if (
-      previous?.hostname !== undefined &&
+      previous !== undefined &&
       JSON.stringify(previous.dwJson) !== JSON.stringify(session.dwJson)
     ) {
-      this.replacedAt.set(previous.hostname, Date.now());
+      this.changedAt = Date.now();
     }
     return previous;
   }
@@ -260,12 +297,10 @@ export class ProphetUploads implements vscode.Disposable {
       await vscode.commands.executeCommand(STOP);
     } catch {
       return 'failed';
-    } finally {
-      this.writtenAt = Date.now();
     }
     const after = await this.log();
 
-    if (before === undefined || after === undefined) {
+    if (!before || !after) {
       const enabled = vscode.workspace
         .getConfiguration('extension.prophet')
         .get<boolean>('upload.enabled');
@@ -275,7 +310,11 @@ export class ProphetUploads implements vscode.Disposable {
     return after !== before && /Stopping\s*$/.test(after) ? 'stopped' : 'idle';
   }
 
-  /** Prophet's recent upload messages, or undefined when this version cannot report them. */
+  /**
+   * Prophet's recent upload messages, or undefined when this version cannot report them.
+   *
+   * Empty when it did not answer in time. That is not the same: it may be uploading anywhere.
+   */
   private async log(): Promise<string | undefined> {
     // Absent in editors older than the language model API.
     const lm = (vscode as { lm?: typeof vscode.lm }).lm;
@@ -288,15 +327,19 @@ export class ProphetUploads implements vscode.Disposable {
       const result = await Promise.race([
         lm.invokeTool(STATUS_TOOL, { input: {}, toolInvocationToken: undefined }),
         new Promise<undefined>((resolve) => {
-          timer = setTimeout(() => resolve(undefined), 3000);
+          timer = setTimeout(() => resolve(undefined), this.waits.reply);
         }),
       ]);
-      return result?.content
+      if (result === undefined) {
+        return '';
+      }
+      this.reports = true;
+      return result.content
         .map((part) => (part as { value?: unknown }).value)
         .filter((value): value is string => typeof value === 'string')
         .join('\n');
     } catch {
-      return undefined;
+      return this.reports ? '' : undefined;
     } finally {
       if (timer !== undefined) {
         clearTimeout(timer);
@@ -372,7 +415,10 @@ export class ProphetUploads implements vscode.Disposable {
     );
     try {
       for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-        await this.settle(hostname);
+        if (attempt > 0) {
+          await pause(this.waits.retry);
+        }
+        await this.settle();
         if (turn !== this.starts) {
           return;
         }
@@ -388,21 +434,24 @@ export class ProphetUploads implements vscode.Disposable {
         }
 
         await vscode.commands.executeCommand(START);
-        const using = this.addressIn(await this.log());
-        if (using === undefined || using === hostname) {
+        const confirmed = await this.confirm(hostname);
+        if (turn !== this.starts) {
+          return;
+        }
+        if (confirmed) {
           this.waiting = false;
           progress.dispose();
           await this.follow(
             name,
             new EarlySaves(),
             target.codeVersion === undefined ? offered : { ...offered, codeVersion: target.codeVersion },
+            turn,
           );
           return;
         }
 
-        // It had not read the new file yet. Stop at once and give it longer.
+        // It had not read the new file yet, or does not say. Stop at once and give it longer.
         await vscode.commands.executeCommand(STOP);
-        this.writtenAt = Date.now();
       }
     } finally {
       this.starting -= 1;
@@ -439,14 +488,10 @@ export class ProphetUploads implements vscode.Disposable {
           // It was ready before anybody could be told to wait.
           return;
         }
-        const address = this.addressIn(said);
+        const address = addressIn(said);
         if (address !== undefined && !hasStopped(said)) {
           early.countFrom(lookedAt);
-          const session = read();
-          await this.follow(
-            session.kind === 'ready' ? nameFor(address, session) : shortenHostname(address),
-            early,
-          );
+          await this.follow(this.nameAt(address, read()), early);
           return;
         }
         lookedAt = now;
@@ -458,9 +503,96 @@ export class ProphetUploads implements vscode.Disposable {
     }
   }
 
+  /**
+   * Notice uploads started with Prophet's own command.
+   *
+   * It announces nothing, and asking all the time is not an option: Prophet reports every use of
+   * its tools to its maker. So it is asked when its output moves, which an editor only says while
+   * that is open, and when a cartridge file is saved, which is when it matters.
+   */
+  attend(read: () => Session): void {
+    const files = vscode.workspace.createFileSystemWatcher(CARTRIDGE_FILES);
+    const saved = (uri: vscode.Uri): void => {
+      if (!isActive() || !isUploaded(uri.fsPath)) {
+        return;
+      }
+      this.changed.add(uri.fsPath);
+      this.changedFrom ??= Date.now();
+      this.lookIn(Math.max(this.waits.gather, this.lookedAt + this.waits.quiet - Date.now()), read);
+    };
+    const said = ({ uri }: vscode.TextDocument): void => {
+      if (uri.scheme === 'output' && uri.toString().includes(PROPHET_ID)) {
+        this.lookIn(this.waits.gather, read);
+      }
+    };
+    this.listeners.push(
+      files,
+      files.onDidChange(saved),
+      files.onDidCreate(saved),
+      vscode.workspace.onDidOpenTextDocument(said),
+      vscode.workspace.onDidChangeTextDocument(({ document }) => said(document)),
+    );
+  }
+
+  private lookIn(ms: number, read: () => Session): void {
+    const at = Date.now() + ms;
+    if (this.closed || (this.nextLook !== undefined && this.nextLook.at <= at)) {
+      return;
+    }
+    clearTimeout(this.nextLook?.timer);
+    const timer = setTimeout(() => {
+      this.nextLook = undefined;
+      void this.look(read);
+    }, ms);
+    timer.unref();
+    this.nextLook = { at, timer };
+  }
+
+  private async look(read: () => Session): Promise<void> {
+    const changed = this.changed;
+    const from = this.changedFrom;
+    this.changed = new Set();
+    this.changedFrom = undefined;
+    // Followed already, by something that watches the files itself.
+    if (this.closed || this.watching || this.starting > 0 || !isActive()) {
+      return;
+    }
+    this.watching = true;
+    try {
+      const said = sinceStart((await this.log()) ?? '');
+      this.lookedAt = Date.now();
+      const address = addressIn(said);
+      if (
+        address === undefined ||
+        hasStopped(said) ||
+        isWatching(said) ||
+        (this.failure !== undefined && said.startsWith(this.failure))
+      ) {
+        return;
+      }
+      const early = new EarlySaves();
+      early.include(changed);
+      // A file is reported a moment after it was written.
+      early.countFrom(from === undefined ? undefined : from - 2000);
+      await this.follow(this.nameAt(address, read()), early);
+    } finally {
+      this.watching = false;
+    }
+  }
+
+  private nameAt(address: string, session: Session): string {
+    return session.kind === 'ready' ? nameFor(address, session) : shortenHostname(address);
+  }
+
   /** Stop following. Prophet itself is left alone. */
   dispose(): void {
+    clearTimeout(this.nextLook?.timer);
+    for (const listener of this.listeners) {
+      listener.dispose();
+    }
     this.closed = true;
+    // A start that is still waiting gives way too.
+    this.starts += 1;
   }
 
   /**
@@ -470,8 +602,14 @@ export class ProphetUploads implements vscode.Disposable {
    * between never reaches the sandbox, and Prophet does not say so.
    *
    * @param ours set when uploads were started here, for a target that was promised.
+   * @param turn which start from here this is, to give way to a newer one.
    */
-  private async follow(name: string, early: EarlySaves, ours?: Ready): Promise<void> {
+  private async follow(
+    name: string,
+    early: EarlySaves,
+    ours?: Ready,
+    turn?: number,
+  ): Promise<void> {
     const expected = ours?.codeVersion;
     const showStatus = (text: string): vscode.Disposable =>
       vscode.window.setStatusBarMessage(`$(sync~spin) ${text}`);
@@ -485,7 +623,7 @@ export class ProphetUploads implements vscode.Disposable {
     try {
       do {
         const log = await this.log();
-        if (this.closed || (ours === undefined && this.starting > 0)) {
+        if (this.closed || (ours === undefined ? this.starting > 0 : turn !== this.starts)) {
           return;
         }
         if (log === undefined && !reported) {
@@ -503,20 +641,25 @@ export class ProphetUploads implements vscode.Disposable {
         }
         began ||= said.includes('Start uploading cartridges');
         const version = versionIn(said);
-        if (
-          ours !== undefined &&
-          version !== undefined &&
-          expected !== undefined &&
-          version !== expected
-        ) {
+        const address = addressIn(said);
+        let wrong: string | undefined;
+        if (ours !== undefined && address !== undefined && address !== ours.hostname) {
+          if (readTargets(readDwJson(ours.file).parsed).hostname !== ours.hostname) {
+            // The file moved on, and Prophet with it.
+            return;
+          }
+          wrong = `Prophet started on ${nameFor(address, ours)} and dw.json says ${name}`;
+        } else if (version !== undefined && expected !== undefined && version !== expected) {
+          wrong = `Prophet started on code version "${version}" and dw.json says "${expected}"`;
+        }
+        if (ours !== undefined && wrong !== undefined) {
           await vscode.commands.executeCommand(STOP);
           this.waiting = true;
           const again = `Start uploading to ${name}`;
           // Not waited for, or it would still say that uploads are running.
           this.startWhen(
             vscode.window.showWarningMessage(
-              `Prophet started on code version "${version}" and dw.json says "${expected}", so its ` +
-                'uploads were stopped again.',
+              `${wrong}, so its uploads were stopped again.`,
               again,
             ),
             again,
@@ -532,6 +675,7 @@ export class ProphetUploads implements vscode.Disposable {
         const refused = refusal(said);
         // Trying again helps with a bad connection, and not with these two.
         if (hasGivenUp(said) || refused === 'sign-in' || refused === 'code version') {
+          this.failure = said;
           void vscode.window.showWarningMessage(whyNot(name, refused, began));
           return;
         }
@@ -554,22 +698,31 @@ export class ProphetUploads implements vscode.Disposable {
     }
   }
 
-  /** The address uploads last started with, from Prophet's own messages. */
-  private addressIn(log: string | undefined): string | undefined {
-    const addresses = [...(log ?? '').matchAll(/dw\.json hostname: '([^']*)'/g)];
-    return addresses[addresses.length - 1]?.[1]?.trim().toLowerCase();
+  /**
+   * Whether uploads that were just started go to this address. Not being told counts as no,
+   * except for a version of Prophet that never says.
+   */
+  private async confirm(hostname: string): Promise<boolean> {
+    const giveUpAt = Date.now() + this.waits.confirm;
+    do {
+      const log = await this.log();
+      if (log === undefined) {
+        return true;
+      }
+      const using = runningAddress(log);
+      if (using !== undefined) {
+        return using === hostname;
+      }
+      await pause(Math.min(250, this.waits.poll));
+    } while (!this.closed && Date.now() < giveUpAt);
+    return false;
   }
 
-  /** Wait until Prophet has read the file, or until starting it would show that it has not. */
-  private async settle(hostname: string): Promise<void> {
-    const reports = (await this.log()) !== undefined;
+  /** Wait until Prophet has had time to read the file. */
+  private async settle(): Promise<void> {
     // Looked at again after each wait, because the file can change during one.
     for (;;) {
-      const until = Math.max(
-        this.writtenAt + (reports ? this.waits.address : this.waits.details),
-        (this.replacedAt.get(hostname) ?? 0) + this.waits.details,
-      );
-      const remaining = until - Date.now();
+      const remaining = this.changedAt + this.waits.change - Date.now();
       if (remaining <= 0) {
         return;
       }

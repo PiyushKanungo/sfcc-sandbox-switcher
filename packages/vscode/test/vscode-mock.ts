@@ -233,10 +233,16 @@ export const watchers: Array<{
   disposed: boolean;
 }> = [];
 
+/** Say that the text of a document changed, as an open output panel does. */
+export let changeDocument: (uri: Uri) => void = () => undefined;
+
 /** Move the focus to or away from the window. */
 export let focusWindow: (focused: boolean) => void = () => undefined;
 
 const noopDisposable = { dispose: (): void => undefined };
+
+/** Set to keep questions that stop everything on screen until the test answers them. */
+export const modal = { answer: undefined as ((choice?: string) => void) | undefined, wait: false };
 
 export const window = {
   activeTextEditor: undefined as unknown,
@@ -434,6 +440,11 @@ export const window = {
     const options = rest[0] as { modal?: boolean; detail?: string } | undefined;
     const detail = typeof options?.detail === 'string' ? ` ${options.detail}` : '';
     shown.warnings.push(message + detail);
+    if (modal.wait && options?.modal === true) {
+      return new Promise((resolve) => {
+        modal.answer = resolve;
+      });
+    }
     return responses.warningMessage.shift();
   },
 
@@ -547,6 +558,17 @@ export const workspace = {
     };
   },
 
+  onDidOpenTextDocument(): { dispose(): void } {
+    return noopDisposable;
+  },
+
+  onDidChangeTextDocument(handler: (event: { document: { uri: Uri } }) => void): {
+    dispose(): void;
+  } {
+    changeDocument = (uri) => handler({ document: { uri } });
+    return noopDisposable;
+  },
+
   onDidChangeWorkspaceFolders(): { dispose(): void } {
     return noopDisposable;
   },
@@ -604,6 +626,9 @@ export const prophet = {
   /** False for versions without the status tool. */
   reports: true,
   failsToStop: false,
+  /** How many questions after a start it is too busy to answer. */
+  silentAfterStart: 0,
+  silent: 0,
   uploading: undefined as string | undefined,
   staleStarts: 0,
   stale: '',
@@ -639,6 +664,7 @@ export const prophet = {
     }
     this.uploading = this.staleStarts > 0 ? this.stale : this.address();
     this.staleStarts -= 1;
+    this.silent = this.silentAfterStart;
     this.startedAt.push(Date.now());
     this.messages.push(
       'Starting...',
@@ -670,6 +696,8 @@ export const prophet = {
     this.installed = false;
     this.reports = true;
     this.failsToStop = false;
+    this.silentAfterStart = 0;
+    this.silent = 0;
     this.uploading = undefined;
     this.staleStarts = 0;
     this.version = undefined;
@@ -696,6 +724,10 @@ export const lm = {
   async invokeTool(name: string): Promise<{ content: Array<{ value: string }> }> {
     if (!prophet.installed || !prophet.reports || name !== 'sfcc_upload_status') {
       throw new Error('Tool not found');
+    }
+    if (prophet.silent > 0) {
+      prophet.silent -= 1;
+      return new Promise(() => undefined);
     }
     return { content: [{ value: 'status' }, { value: prophet.messages.join('\n') }] };
   },

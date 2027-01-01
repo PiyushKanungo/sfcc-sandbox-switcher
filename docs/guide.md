@@ -52,14 +52,15 @@ when you switch, this extension:
 Prophet uploads every cartridge first, and does not notice files saved during that. The status bar
 says **Wait before saving**, and then **Ready: saves now upload**. If a cartridge file changed too
 early, you are told which one, so you can save it again. You see the same when Prophet starts by
-itself, which it does as you open a project with uploads turned on.
+itself, which it does as you open a project with uploads turned on. If you start it with its own
+**Enable Upload** command, the messages begin when you save a file or have its output open.
 
 If Prophet cannot connect, it tries a few times. You are told when it stops trying, and why: the
 sign-in was not accepted, the code version does not exist, or the sandbox cannot be reached.
 
-After a change that keeps the address, such as a new code version or password, the button can take
-about 12 seconds. Prophet needs a moment to read the file, and started too early it would upload to
-the old code version.
+After a switch or any other change, the button can take about 12 seconds. Prophet needs a moment to
+read the file, and started too early it would begin on the old sandbox or code version. Uploads only
+continue once Prophet says that it is on the right sandbox.
 
 It never starts uploads on its own, because Prophet replaces every cartridge on the sandbox when
 it starts. The same happens if `dw.json` is changed by hand or by `git checkout`. If you do not

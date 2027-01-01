@@ -25,7 +25,7 @@ import {
 import * as mock from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
-const NO_WAIT = { address: 0, details: 0, begin: 500, poll: 10, finish: 1000 };
+const NO_WAIT = { change: 0, retry: 0, reply: 20, confirm: 1000, begin: 500, gather: 5, quiet: 0, poll: 10, finish: 1000 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const QA = host('abcd-003');
@@ -78,6 +78,14 @@ const run = async (id: string): Promise<void> => {
 
 /** Let messages that are deliberately not awaited run to completion. */
 const settle = async (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Wait for something to become true, however busy the computer is. What follows checks it. */
+async function until(done: () => boolean, ms = 3000): Promise<void> {
+  const giveUpAt = Date.now() + ms;
+  while (!done() && Date.now() < giveUpAt) {
+    await settle(5);
+  }
+}
 
 async function switchTo(label: string): Promise<void> {
   responses.quickPickAccept.push((items: Array<{ label: string; sandbox?: unknown }>) =>
@@ -188,7 +196,7 @@ describe('starting Prophet uploads again', () => {
   it('goes to the new sandbox', async () => {
     responses.informationMessage.push('Start uploading to uat');
     await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
-    await settle();
+    await until(() => prophet.uploading === UAT);
     expect(prophet.uploading).toBe(UAT);
   });
 
@@ -196,7 +204,7 @@ describe('starting Prophet uploads again', () => {
     prophet.staleStarts = 2;
     responses.informationMessage.push('Start uploading to uat');
     await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
-    await settle();
+    await until(() => prophet.uploading === UAT);
     expect(prophet.uploading).toBe(UAT);
   });
 
@@ -204,14 +212,14 @@ describe('starting Prophet uploads again', () => {
     prophet.staleStarts = 99;
     responses.informationMessage.push('Start uploading to uat');
     await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
-    await settle();
+    await until(() => shown.warnings.length > 0);
     expect(prophet.uploading).toBeUndefined();
     expect(shown.warnings.join(' ')).toContain('still stopped');
   });
 
   it('refuses when dw.json has moved on since the button was shown', async () => {
     responses.informationMessage.push('Start uploading to uat');
-    const uploads = new ProphetUploads({ ...NO_WAIT, address: 10 });
+    const uploads = new ProphetUploads({ ...NO_WAIT, change: 10 });
     await uploads.during(point(UAT), readSession);
     point(DEV)();
     await settle(60);
@@ -219,8 +227,77 @@ describe('starting Prophet uploads again', () => {
     expect(shown.warnings.join(' ')).toContain('no longer points at uat');
   });
 
-  describe('when the address stayed the same', () => {
-    const DETAILS = { ...NO_WAIT, details: 150 };
+  describe('when Prophet is too busy to say where it started', () => {
+    const press = async (): Promise<void> => {
+      prophet.busy = true;
+      responses.informationMessage.push('Start uploading to uat');
+      await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
+    };
+
+    it('keeps asking, and moves it off the old sandbox', async () => {
+      prophet.staleStarts = 1;
+      prophet.silentAfterStart = 3;
+      await press();
+      await until(() => prophet.uploading === UAT);
+      expect(prophet.startedAt).toHaveLength(2);
+      expect(prophet.uploading).toBe(UAT);
+    });
+
+    it('does not take the address of an earlier start for an answer', async () => {
+      prophet.messages.push('Starting...', `dw.json hostname: '${UAT}'`, 'Watching files');
+      const real = prophet.run.bind(prophet);
+      const late = jest.spyOn(prophet, 'run').mockImplementation((id) => {
+        const before = prophet.messages.length;
+        real(id);
+        if (id.endsWith('enable.upload') && prophet.startedAt.length === 1) {
+          const said = prophet.messages.splice(before);
+          setTimeout(() => prophet.messages.push(...said), 40);
+        }
+      });
+      prophet.staleStarts = 1;
+      await press();
+      await until(() => prophet.uploading === UAT);
+      late.mockRestore();
+      expect(prophet.startedAt).toHaveLength(2);
+      expect(prophet.uploading).toBe(UAT);
+    });
+
+    it('stops it when it never says', async () => {
+      prophet.silentAfterStart = 999;
+      responses.informationMessage.push('Start uploading to uat');
+      await new ProphetUploads({ ...NO_WAIT, confirm: 10, reply: 5 }).during(point(UAT), readSession);
+      await until(() => shown.warnings.length > 0);
+      expect(prophet.uploading).toBeUndefined();
+      expect(shown.warnings.join(' ')).toContain('still stopped');
+    });
+  });
+
+  it('is stopped when it starts again on another sandbox during the first upload', async () => {
+    prophet.busy = true;
+    responses.informationMessage.push('Start uploading to uat');
+    await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
+    await settle(40);
+    prophet.staleStarts = 1;
+    prophet.run('extension.prophet.command.enable.upload');
+    await settle(40);
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.warnings.join()).toContain('started on dev and dw.json says uat');
+  });
+
+  it('is left alone when dw.json moved there too', async () => {
+    prophet.busy = true;
+    responses.informationMessage.push('Start uploading to uat');
+    await new ProphetUploads(NO_WAIT).during(point(UAT), readSession);
+    await settle(40);
+    point(DEV)();
+    prophet.run('extension.prophet.command.enable.upload');
+    await settle(40);
+    expect(prophet.uploading).toBe(DEV);
+    expect(shown.warnings).toEqual([]);
+  });
+
+  describe('after a change', () => {
+    const DETAILS = { ...NO_WAIT, change: 150 };
     const version = (codeVersion: string) => (): void =>
       fs.writeFileSync(dwJson(), JSON.stringify({ ...read(), 'code-version': codeVersion }));
     const press = (name = 'dev'): void => {
@@ -236,10 +313,12 @@ describe('starting Prophet uploads again', () => {
       expect(prophet.uploading).toBe(DEV);
     });
 
-    it('does not make a switch to another sandbox wait that long', async () => {
+    it('waits after a switch too, so it does not touch the old sandbox first', async () => {
       press('uat');
       await new ProphetUploads(DETAILS).during(point(UAT), readSession);
       await settle(60);
+      expect(prophet.startedAt).toEqual([]);
+      await settle(150);
       expect(prophet.uploading).toBe(UAT);
     });
 
@@ -563,6 +642,83 @@ describe('starting Prophet uploads again', () => {
     });
   });
 
+  describe('that were started with its own command', () => {
+    const START = 'extension.prophet.command.enable.upload';
+    const OUTPUT = mock.Uri.parse('output:extension-output-SqrTT.prophet-%231-Prophet%20Uploader');
+    let uploads: ProphetUploads;
+    const save = (): void => {
+      const file = path.join(dir, 'app_brand', 'cartridge', 'Cart.js');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'changed');
+      for (const watcher of mock.watchers.filter((w) => w.glob === '**/cartridge/**' && !w.disposed)) {
+        watcher.fire(mock.Uri.file(file));
+      }
+    };
+    const ready = (): boolean => shown.statusMessages.join().includes('Ready: saves now upload to dev');
+    beforeEach(() => {
+      prophet.uploading = undefined;
+      prophet.busy = true;
+      uploads = new ProphetUploads(NO_WAIT);
+      uploads.attend(readSession);
+    });
+    afterEach(() => uploads.dispose());
+
+    it('get the same messages once a file is saved, which is named', async () => {
+      prophet.run(START);
+      save();
+      await until(() => shown.statusMessages.length > 0);
+      expect(shown.statusMessages.join()).toContain('Uploading all cartridges to dev. Wait');
+      prophet.messages.push('Watching files');
+      await until(() => shown.warnings.length > 0);
+      expect(ready()).toBe(true);
+      expect(shown.warnings.join()).toContain('Cart.js (app_brand) changed before Prophet was ready');
+    });
+
+    it('are noticed from the output too, and a refused sign-in is said once', async () => {
+      prophet.refuses = true;
+      prophet.refusal = 'Please check your credentials (login, password, etc)';
+      prophet.run(START);
+      mock.changeDocument(mock.Uri.parse('output:something-else'));
+      await settle(40);
+      expect(shown.warnings).toEqual([]);
+      mock.changeDocument(OUTPUT);
+      await until(() => shown.warnings.length > 0);
+      expect(shown.warnings[0]).toContain('dev did not accept');
+      mock.changeDocument(OUTPUT);
+      save();
+      await settle(80);
+      expect(shown.warnings).toHaveLength(1);
+    });
+
+    it('are left alone when saves already count, or nothing is uploading', async () => {
+      save();
+      await settle(40);
+      prophet.busy = false;
+      prophet.run(START);
+      save();
+      await settle(40);
+      expect(shown.statusMessages).toEqual([]);
+      expect(shown.warnings).toEqual([]);
+    });
+
+    it('do not make every save ask Prophet again', async () => {
+      const asked = jest.spyOn(mock.lm, 'invokeTool');
+      const patient = new ProphetUploads({ ...NO_WAIT, quiet: 60_000 });
+      uploads.dispose();
+      patient.attend(readSession);
+      save();
+      await until(() => asked.mock.calls.length > 0);
+      await settle(20);
+      for (let i = 0; i < 5; i += 1) {
+        save();
+        await settle(15);
+      }
+      patient.dispose();
+      expect(asked).toHaveBeenCalledTimes(1);
+      asked.mockRestore();
+    });
+  });
+
   it('confirms first for a protected sandbox', async () => {
     responses.informationMessage.push('Start uploading to prod-copy');
     await new ProphetUploads(NO_WAIT).during(point(QA), readSession);
@@ -587,6 +743,15 @@ describe('starting Prophet uploads again', () => {
     await uploads.notice(readSession());
     expect(prophet.uploading).toBeUndefined();
     expect(shown.informationActions).toEqual([['Start uploading to uat']]);
+  });
+
+  it.each(['username', 'password'])('stops uploads when the %s is changed by hand', async (field) => {
+    const uploads = new ProphetUploads(NO_WAIT);
+    await uploads.notice(readSession());
+    fs.writeFileSync(dwJson(), JSON.stringify({ ...PLAIN, [field]: 'another' }));
+    await uploads.notice(readSession());
+    expect(prophet.uploading).toBeUndefined();
+    expect(shown.informationActions).toEqual([['Start uploading to dev']]);
   });
 
   it('are offered even when the write fails', async () => {

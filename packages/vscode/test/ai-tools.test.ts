@@ -30,6 +30,7 @@ import { SecretStorageCredentialStore } from '../src/secret-storage';
 import { readSession } from '../src/session';
 import {
   TestSecretStorage,
+  modal,
   prophet,
   resetMock,
   responses,
@@ -39,7 +40,7 @@ import {
 } from './vscode-mock';
 
 const host = (id: string): string => `${id}.dx.commercecloud.salesforce.com`;
-const NO_WAIT = { begin: 0, address: 0, details: 0, poll: 10, finish: 1000 };
+const NO_WAIT = { change: 0, retry: 0, reply: 20, confirm: 200, begin: 0, gather: 5, quiet: 0, poll: 10, finish: 1000 };
 const DEV = host('abcd-001');
 const UAT = host('abcd-002');
 const LIST = [
@@ -337,6 +338,33 @@ describe('a protected sandbox', () => {
     }
     expect(shown.warnings.join()).toContain('stopped waiting');
     expect(read()['hostname']).toBe(DEV);
+  });
+});
+
+describe('a question nobody answers', () => {
+  const ask = async (name: string, pid: number): Promise<string> => {
+    const id = path.join(windowDir(), `${name}-${pid}`);
+    const cwd = fs.realpathSync.native(dir);
+    write(id + REQUEST, JSON.stringify({ protocol: PROTOCOL, name, cwd, pid }));
+    for (let i = 0; i < 100 && !fs.existsSync(id + ANSWER); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return fs.readFileSync(id + ANSWER, 'utf8');
+  };
+
+  it('does not hold up the next switch, and answering it late changes nothing', async () => {
+    modal.wait = true;
+    try {
+      openWindow();
+      expect(await ask('shared', finishedProgram())).toContain('No longer waiting');
+      expect(await ask('uat', process.pid)).toContain('Switched.');
+      modal.answer?.('Switch');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(shown.warnings.join()).toContain('stopped waiting');
+      expect(read()['hostname']).toBe(host('abcd-002'));
+    } finally {
+      modal.wait = false;
+    }
   });
 });
 

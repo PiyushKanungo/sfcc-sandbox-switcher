@@ -17,15 +17,20 @@ function nameOf(file: string): string {
   return `${path.basename(file)}${cartridge === undefined ? '' : ` (${cartridge})`}`;
 }
 
+/** Whether Prophet would upload it. Its watcher reports the files of other tools too. */
+export const isUploaded = (file: string): boolean => !/[\\/](node_modules|\.git)[\\/]/.test(file);
+
+/** Prophet only uploads cartridges, and each has its files in a folder of this name. */
+export const CARTRIDGE_FILES = '**/cartridge/**';
+
 export class EarlySaves implements vscode.Disposable {
   private since = Date.now();
   private readonly files = new Set<string>();
-  // Prophet only uploads cartridges, and each has its files in a folder of this name.
-  private readonly watcher = vscode.workspace.createFileSystemWatcher('**/cartridge/**');
+  private readonly watcher = vscode.workspace.createFileSystemWatcher(CARTRIDGE_FILES);
 
   constructor() {
     const note = (uri: vscode.Uri): void => {
-      if (!/[\\/](node_modules|\.git)[\\/]/.test(uri.fsPath)) {
+      if (isUploaded(uri.fsPath)) {
         this.files.add(uri.fsPath);
       }
     };
@@ -36,6 +41,13 @@ export class EarlySaves implements vscode.Disposable {
   /** Leave out what was saved before the upload began, when that is known. */
   countFrom(time: number | undefined): void {
     this.since = time ?? this.since;
+  }
+
+  /** Add what changed before this was watching. */
+  include(files: Iterable<string>): void {
+    for (const file of files) {
+      this.files.add(file);
+    }
   }
 
   /** Name them, now that saving them again helps. */
