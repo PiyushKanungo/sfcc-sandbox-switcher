@@ -219,6 +219,7 @@ export function activate(context: vscode.ExtensionContext): void {
   refresh();
   // Prophet starts uploading as soon as a window opens, when it is set to.
   void uploads.watch(readSession);
+  uploads.attend(readSession);
 }
 
 export function deactivate(): void {

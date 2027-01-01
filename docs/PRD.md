@@ -233,18 +233,22 @@ earlier version of this section concluded that writing the file was enough. Uplo
 against two local servers showed that it is not.
 
 So a switch runs Prophet's own `disable.upload` command before writing, and offers
-`enable.upload` afterwards. Starting too soon starts on the old sandbox, so the address Prophet
-reports is checked, and uploads are stopped again if it is wrong.
+`enable.upload` afterwards. Starting too soon starts on the old sandbox, which took up to
+8 seconds to pass on a real project, so the start waits 12 seconds after any change. The address
+Prophet reports is then checked, and uploads are stopped again if it is wrong or not reported. On a
+busy computer Prophet can take longer than 3 seconds to answer, so silence is never taken for a yes.
 
 The address shows nothing when only the code version or sign-in changed. Prophet's own line for the
-version always reads `undefined`, so the start waits 12 seconds after such a change: 2.5 was too
-short on a real project. Once connected, Prophet names the active code version, and warns when it
+version always reads `undefined`, so here the wait is the only protection at first. Once connected, Prophet names the active code version, and warns when it
 uploads to a different one. That is compared too. A stale password cannot be told apart from a
 wrong one.
 
 Prophet watches for changes only after its first full upload, 34 to 48 seconds on a real project.
 Files changed before its `Watching files` message are never uploaded, so the status bar says to wait
 until then, and the files that changed are named.
+
+Prophet announces nothing when its own command starts uploads, and it reports each use of its tools to
+its maker. So it is not asked on a timer, only when its output changes or a cartridge file is saved.
 
 ### Only the shallowest dw.json is used
 

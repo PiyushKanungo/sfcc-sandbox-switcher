@@ -48,8 +48,7 @@ the details it started with even after `dw.json` changes. When you switch:
 3. Wait until the status bar says **Ready: saves now upload**. Files saved before that may be missed,
    and are listed for you to save again.
 
-After a change to only the code version, password or key, starting takes about 12 seconds, because
-Prophet has to read the new details first. [Learn more](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/blob/main/docs/guide.md#use-it-with-prophet)
+Starting takes about 12 seconds after a change, because Prophet has to read the new details first. [Learn more](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/blob/main/docs/guide.md#use-it-with-prophet)
 
 ## Use it with AI tools
 

@@ -312,28 +312,72 @@ export async function pickTarget(
  * Modal on purpose. A toast can be missed, and the entire value of the flag is that it
  * cannot be walked past without noticing.
  */
-async function confirmProtected(sandbox: Sandbox, forAi: boolean): Promise<boolean> {
+async function confirmProtected(sandbox: Sandbox, forAi?: ForAi): Promise<boolean> {
   const enabled = vscode.workspace
     .getConfiguration('sfccSandboxSwitcher')
     .get<boolean>('confirmProtectedSwitch');
-  if (enabled === false && !forAi) {
+  if (enabled === false && forAi === undefined) {
     return true;
   }
 
-  const choice = await vscode.window.showWarningMessage(
+  const question = vscode.window.showWarningMessage(
     `Switch to the protected sandbox "${sandbox.label ?? sandbox.id}"?`,
     {
       modal: true,
       detail:
-        (forAi ? 'An AI tool asked for this switch.\n\n' : '') +
+        (forAi === undefined
+          ? ''
+          : 'An AI tool asked for this switch. It waits about two minutes, and after that ' +
+            'Switch does nothing.\n\n') +
         `Uploads will go to ${sandbox.hostname}.\n\n` +
         'This instance is marked as protected, usually because it is shared with other ' +
         'people. Code you save will be uploaded there.',
     },
     'Switch',
   );
+  return (await (forAi === undefined ? question : whileWanted(question, sandbox, forAi))) === 'Switch';
+}
 
-  return choice === 'Switch';
+/**
+ * The answer to a question asked for an AI tool, unless the tool stops waiting first.
+ *
+ * VS Code cannot take a question back, so it stays on screen. Nothing waits for it any more, or
+ * it would hold up every later switch.
+ */
+async function whileWanted(
+  question: Thenable<string | undefined>,
+  sandbox: Sandbox,
+  forAi: ForAi,
+): Promise<string | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  const abandoned = new Promise<'abandoned'>((resolve) => {
+    timer = setInterval(() => {
+      if (!forAi.stillWanted()) {
+        resolve('abandoned');
+      }
+    }, 500);
+  });
+  try {
+    const answer = await Promise.race([question, abandoned]);
+    if (answer === 'abandoned') {
+      void question.then((late) => {
+        if (late === 'Switch') {
+          sayTooLate(sandbox);
+        }
+      });
+      throw new NotSwitched('No longer waiting.');
+    }
+    return answer;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+function sayTooLate(sandbox: Sandbox): void {
+  void vscode.window.showWarningMessage(
+    `The AI tool stopped waiting, so nothing was switched. To switch to ${sandboxLabel(sandbox)} ` +
+      'anyway, choose it in the status bar.',
+  );
 }
 
 function needsPerson(name: string, what: string): NotSwitched {
@@ -532,10 +576,18 @@ async function signInToKeep(
     return 'nothing';
   }
   const saved = session.sandboxes.find((sandbox) => sandbox.hostname === top.hostname);
-  const username = top.username ?? session.username ?? saved?.username;
-  if (username === undefined) {
+  const written = top.username ?? session.username ?? saved?.username;
+  if (written === undefined) {
     return 'nothing';
   }
+  // With only the username changed for now, the password still belongs to who signed in before.
+  const usual = isTemporary(session, 'username') ? usualUsername(session) : undefined;
+  const before =
+    usual === undefined
+      ? undefined
+      : await signInFor(secrets, credentialAccount(usual, top.hostname));
+  const username =
+    usual !== undefined && (before === undefined || before.value === value) ? usual : written;
   const account = credentialAccount(username, top.hostname);
   const stored = await signInFor(secrets, account);
   const name = saved === undefined ? shortenHostname(top.hostname) : sandboxLabel(saved);
@@ -624,7 +676,7 @@ export async function switchTo(
   }
 
   if (target.kind === 'sandbox' && target.sandbox.protected && !confirmed) {
-    if (!(await confirmProtected(target.sandbox, isForAi))) {
+    if (!(await confirmProtected(target.sandbox, forAi))) {
       return undefined;
     }
   }
@@ -680,10 +732,7 @@ export async function switchTo(
   });
   // The last moment before anything changes, whatever was waited for above.
   if (forAi?.stillWanted() === false) {
-    void vscode.window.showWarningMessage(
-      `The AI tool stopped waiting, so nothing was switched. To switch to ${sandboxLabel(sandbox)} ` +
-        'anyway, choose it in the status bar.',
-    );
+    sayTooLate(sandbox);
     throw new NotSwitched('No longer waiting.');
   }
   // Before the write that replaces it, so a keychain that refuses means nothing is lost.

@@ -53,6 +53,9 @@ For every test, write down what you did, what you expected, what happened, and *
    **Use temporarily** for each.
 2. Change the address to a saved sandbox, and to one that is not saved.
 3. Check out another branch that has a different `dw.json`, if the project tracks one.
+4. Change only the username, choose **Use temporarily**, and switch away. Nothing is asked about the
+   password.
+5. Change the password while Prophet uploads. Uploads stop, and you are offered to start them.
 
 ## 6. Prophet, started with the button
 
@@ -61,12 +64,16 @@ For every test, write down what you did, what you expected, what happened, and *
    B.
 3. Save a file while it says to wait. The warning names the file and its cartridge.
 4. Change the code version, and press the button at once. Prophet starts on the new version.
+5. On B with Prophet uploading, switch to A and back to B, and press the button at once. Prophet's output
+   names only B after **Starting...**, never A. Do it three times, once with the computer very busy.
 
 ## 7. Prophet, started by itself
 
 1. Set Prophet to upload, and open the project. The same **Wait** and **Ready** messages appear.
 2. Do it again and save a file during the first upload. The warning names it.
 3. Open the project with uploads turned off. There are no messages about uploads.
+4. Then run Prophet's **Enable Upload** command and save a cartridge file at once. The **Wait** and
+   **Ready** messages appear, and the warning names the file.
 
 ## 8. Prophet, when it cannot upload
 
@@ -82,6 +89,7 @@ For every test, write down what you did, what you expected, what happened, and *
 
 1. `sandbox status` and `sandbox switch` work from Claude Code, or another tool that is connected.
 2. A switch to a protected sandbox needs a click. Try **Cancel**, and try not answering.
+   After it gives up, a switch to another sandbox works while the question is still open.
 3. A sandbox without a saved password is refused with a reason.
 4. With VS Code closed, the command says so.
 
