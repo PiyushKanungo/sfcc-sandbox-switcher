@@ -1,11 +1,12 @@
 # SFCC Sandbox Switcher
 
-See which Salesforce B2C Commerce sandbox your project uses, and switch between sandboxes from the VS
-Code status bar or your AI tool.
+Always see which Salesforce B2C Commerce sandbox you are on, and switch safely from the VS Code status
+bar. Prophet, Salesforce's B2C tools and your AI tools move together, so your code does not end up on the
+wrong sandbox.
 
-The `dw.json` file holds one sandbox at a time, and it is easy to upload to the wrong one without
-noticing. This extension always shows the active sandbox, switches your tools together, and keeps
-your passwords and keys in your operating system's keychain.
+Changing `dw.json` is not enough. If Prophet is uploading, it keeps sending your saved files to the
+sandbox it started with. This extension stops those uploads, switches every tool at once, and tells you
+when it is safe to save again. Your passwords and keys stay in your operating system's keychain.
 
 ![Switching sandboxes from the status bar, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-0.8.0.gif)
 
@@ -18,18 +19,27 @@ your passwords and keys in your operating system's keychain.
 
 You can also type an address, or a sandbox ID such as `abcd-001`, to switch without saving it first.
 
+## Is it for you?
+
+| You use | What this extension adds |
+|---|---|
+| Prophet | Uploads stop before a switch, so saved files do not go to the previous sandbox |
+| Prophet and Salesforce's B2C tools | One switch moves both, and the status bar warns you if they point at different sandboxes |
+| Only Salesforce's B2C extension | It has its own sandbox picker, which may be all you need. This one adds passwords and keys in the keychain, lists shared with your team, and confirmation before a protected sandbox |
+
 ## Features
 
 - **Active sandbox in the status bar.** Shows the sandbox and code version, and follows changes made to
-  `dw.json` by hand, by Git or by another tool.
+  `dw.json` by hand, by Git or by another tool. Warns you if Prophet and
+  Salesforce's tools point at different sandboxes.
+- **Safer Prophet uploads.** Stops uploads before a switch, restarts them when you choose, and shows
+  when saved files start to upload.
+- **One switch for every tool.** Updates `dw.json` for Prophet and for Salesforce's B2C CLI, MCP server
+  and VS Code extension.
 - **Protected sandboxes.** Mark shared sandboxes as protected to give them a warning color and ask for
   confirmation before each switch.
 - **Passwords and keys in the keychain.** Stores Business Manager passwords and WebDAV access keys with
   VS Code's `SecretStorage`, and reminds you before a key expires.
-- **One switch for every tool.** Updates `dw.json` for Prophet and for Salesforce's B2C CLI, MCP server
-  and VS Code extension.
-- **Safer Prophet uploads.** Stops uploads before a switch, restarts them when you choose, and shows
-  when saved files start to upload.
 - **AI tools.** Lets Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and Antigravity check and switch
   the sandbox, with your permission.
 - **Shared sandbox lists.** Share a list with your team through source control, and keep personal
@@ -49,6 +59,17 @@ the details it started with even after `dw.json` changes. When you switch:
    and are listed for you to save again.
 
 Starting takes about 12 seconds after a change, because Prophet has to read the new details first. [Learn more](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/blob/main/docs/guide.md#use-it-with-prophet)
+
+## Use it with Salesforce's B2C tools
+
+Salesforce's B2C CLI, MCP server and VS Code extension follow a switch without a restart, except when:
+
+- **You chose a sandbox in their extension's own picker.** That choice applies to the workspace and is
+  used instead of the one in `dw.json`. To undo it, run **B2C DX: Follow Default Instance**.
+- **A `.env` file or an environment variable sets the sandbox.** These override `dw.json`.
+
+If you also use Prophet, turn on automatic upload in only one of them, so that each save is uploaded
+once. [Learn more](https://github.com/PiyushKanungo/sfcc-sandbox-switcher/blob/main/docs/guide.md#use-it-with-salesforces-tools)
 
 ## Use it with AI tools
 
