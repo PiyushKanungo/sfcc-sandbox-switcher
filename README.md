@@ -5,29 +5,31 @@
 [![Installs](https://vsmarketplacebadges.dev/installs-short/piyushkanungo.sfcc-sandbox-switcher.svg)](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A VS Code extension that shows which Salesforce B2C Commerce sandbox your project uses, and switches
-between sandboxes from the status bar or your AI tool.
+Always see which Salesforce B2C Commerce sandbox you are on, and switch safely from the VS Code status
+bar. Prophet, Salesforce's B2C tools and your AI tools move together, so your code does not end up on the
+wrong sandbox.
 
 [**Install from the Visual Studio Marketplace**](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
  · [User guide](docs/guide.md) · [Changelog](packages/vscode/CHANGELOG.md)
 
-![Switching sandboxes from the status bar, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-0.8.0.gif)
+![Switching sandboxes from the status bar while Prophet uploads stop and start again, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-1.0.0.gif)
 
 ## Overview
 
-The `dw.json` file holds one sandbox at a time, and it is easy to upload to the wrong one without
-noticing. The extension:
+Changing `dw.json` is not enough to change sandbox. Prophet keeps uploading to the one it started with,
+and Salesforce's tools can read a different part of the file. The extension:
 
 - shows the active sandbox and code version in the status bar;
+- moves Prophet and Salesforce's B2C tools to the new sandbox in one switch;
+- stops Prophet's uploads first, and shows when saved files start to upload again;
+- warns you in the status bar when your tools point at different sandboxes;
 - asks for confirmation before switching to a protected sandbox;
 - keeps passwords and WebDAV access keys in the operating system's keychain;
-- switches Prophet and Salesforce's B2C tools together, stops Prophet's uploads first, and shows when
-  saved files start to upload again;
 - lets AI tools check and switch the sandbox, with your permission;
 - supports sandbox lists shared with a team, alongside personal ones.
 
-It does not upload code. It works alongside [Prophet
-Debugger](https://marketplace.visualstudio.com/items?itemName=SqrTT.prophet), which does.
+It does not upload code. It works alongside the tools that do, such as [Prophet
+Debugger](https://marketplace.visualstudio.com/items?itemName=SqrTT.prophet).
 
 See the [extension page](packages/vscode/README.md) for a quick start, commands and settings.
 

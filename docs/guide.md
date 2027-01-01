@@ -89,8 +89,11 @@ understood as well.
 If your `configs` list has sandboxes this extension does not know, it offers once to add them. You
 pick which. They go in your personal list and their passwords in your keychain.
 
-There are two limitations:
+There are three limitations:
 
+- A sandbox chosen in the picker of Salesforce's VS Code extension applies to that workspace, and is
+  used instead of the one in `dw.json`. The status bar cannot see that choice. To undo it, run **B2C DX:
+  Follow Default Instance**.
 - Environment variables such as `SFCC_SERVER`, and a `.env` file, override `dw.json` in Salesforce's
   tools.
 - Some tools read `dw.json` only once. The older `sfcc-dev-mcp` server stays on the previous

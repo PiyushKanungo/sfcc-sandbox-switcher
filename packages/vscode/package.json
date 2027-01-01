@@ -1,8 +1,8 @@
 {
   "name": "sfcc-sandbox-switcher",
   "displayName": "SFCC Sandbox Switcher",
-  "description": "See which SFCC sandbox you are pointed at, switch without editing dw.json, by hand or from your AI tool, and keep passwords and keys in one place.",
-  "version": "0.8.6",
+  "description": "See which SFCC sandbox you are on and switch safely: Prophet, Salesforce's B2C tools and your AI tools move together, so code does not end up on the wrong one.",
+  "version": "1.0.0",
   "license": "MIT",
   "publisher": "piyushkanungo",
   "repository": {
@@ -22,7 +22,7 @@
   },
   "icon": "media/icon.png",
   "galleryBanner": {
-    "color": "#033F6F",
+    "color": "#073F38",
     "theme": "dark"
   },
   "categories": [
@@ -33,7 +33,8 @@
     "salesforce commerce cloud",
     "demandware",
     "dw.json",
-    "sandbox"
+    "sandbox",
+    "prophet"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
