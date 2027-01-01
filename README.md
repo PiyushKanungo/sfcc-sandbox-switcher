@@ -12,7 +12,7 @@ wrong sandbox.
 [**Install from the Visual Studio Marketplace**](https://marketplace.visualstudio.com/items?itemName=piyushkanungo.sfcc-sandbox-switcher)
  · [User guide](docs/guide.md) · [Changelog](packages/vscode/CHANGELOG.md)
 
-![Switching sandboxes from the status bar, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-0.8.0.gif)
+![Switching sandboxes from the status bar while Prophet uploads stop and start again, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-1.0.0.gif)
 
 ## Overview
 

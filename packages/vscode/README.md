@@ -8,7 +8,7 @@ Changing `dw.json` is not enough. If Prophet is uploading, it keeps sending your
 sandbox it started with. This extension stops those uploads, switches every tool at once, and tells you
 when it is safe to save again. Your passwords and keys stay in your operating system's keychain.
 
-![Switching sandboxes from the status bar, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-0.8.0.gif)
+![Switching sandboxes from the status bar while Prophet uploads stop and start again, then from an AI chat, with a protected sandbox asking for confirmation](https://raw.githubusercontent.com/PiyushKanungo/sfcc-sandbox-switcher-media/main/demo-1.0.0.gif)
 
 ## Quick start
 

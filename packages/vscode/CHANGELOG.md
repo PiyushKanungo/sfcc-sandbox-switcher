@@ -2,12 +2,13 @@
 
 ## 1.0.0
 
-The first stable release. It works exactly like 0.8.6, which was checked by hand with the real Prophet
-before this version was published.
+The first stable release. It works exactly like 0.8.6, which was tested with the real Prophet before
+this version was published.
 
 - **A new icon**, and a matching color on the Marketplace page.
 - **Clearer pages.** They now say who the extension is for, and how it works alongside Prophet and
   Salesforce's own B2C tools.
+- **A new demo** that also shows Prophet uploads stopping and starting again.
 
 ## 0.8.6
 
